@@ -10,16 +10,19 @@ Implementation in progress.
 The project follows the Gradion take-home assessment and Google's Gemini book
 illustration reference pipeline.
 
-## Planned stack
+## Stack
 
-- React + TypeScript
-- FastAPI
+- React + TypeScript (Vite)
+- FastAPI + Python
 - SQLite
 - Local filesystem storage
-- Gemini API
+- Gemini API (`google-genai` SDK)
+- Starlette SessionMiddleware (signed cookie)
 
-Detailed planning:
+## Documentation
 
-- `docs/plan.md`
-- `docs/architecture.md`
-- `docs/notebook-findings.md`
+- `docs/plan.md` — implementation plan
+- `docs/architecture.md` — architecture and schema
+- `docs/notebook-research.md` — reference notebook findings
+- `DECISIONS.md` — architecture decisions
+- `docs/reviews/` — architecture reviews
