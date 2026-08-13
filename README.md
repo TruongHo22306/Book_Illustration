@@ -19,6 +19,25 @@ illustration reference pipeline.
 - Gemini API (`google-genai` SDK)
 - Starlette SessionMiddleware (signed cookie)
 
+## Prerequisites
+
+- Python
+- Node.js / npm
+
+## Development Commands
+
+Start local development processes:
+
+```bash
+python scripts/start.py
+```
+
+Run automated tests:
+
+```bash
+python scripts/test.py
+```
+
 ## Documentation
 
 - `docs/plan.md` — implementation plan

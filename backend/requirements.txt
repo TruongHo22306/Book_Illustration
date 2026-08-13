@@ -1,0 +1,4 @@
+fastapi
+httpx
+pytest<9
+uvicorn[standard]
