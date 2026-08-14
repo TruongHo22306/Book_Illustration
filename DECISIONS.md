@@ -1,4 +1,4 @@
-## Decisions
+# Decisions
 
 ## 1. Gemini text and images interactions chains separation
 
