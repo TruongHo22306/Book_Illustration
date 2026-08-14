@@ -112,10 +112,9 @@ fake generation or injected Google SDK stubs instead.
   paths.
 - Backend: STYLE retry preserves uploaded file references and the committed
   book-context cursor after style generation fails.
-- Frontend: `App` renders "Book Illustration Studio".
+- Frontend: Phase 2.8 user-visible workflow coverage is listed below.
 
-This document will be updated with real test results as implementation
-progresses.
+The current full automated run is recorded below.
 
 ## Current test run
 
@@ -232,6 +231,7 @@ Result:
   request.
 - The API rejected `response_format.mime_type = image/png` and reported
   `image/jpeg` as the supported output MIME type.
+- The provider returned HTTP 400 for that contract mismatch.
 - The smoke stopped immediately.
 - No automatic retry occurred.
 - No model fallback occurred.

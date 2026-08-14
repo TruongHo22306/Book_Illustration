@@ -156,7 +156,8 @@ request:
 4. Execute Gemini work in a background task.
 5. On completion, update SQLite with results or error.
 
-No Celery, Redis, or external task queue. Python `asyncio` is sufficient.
+No Celery, Redis, or external task queue. FastAPI background tasks with
+SQLite-backed state are sufficient for the local assessment scope.
 
 ## Stranded step recovery
 
@@ -240,10 +241,14 @@ characters
 
 ```text
 storage/
-  books/{project_id}.txt
-  portraits/{project_id}_{position}.png
-  illustrations/{project_id}.png
+  books/{user_id}/{uuid}.txt
+  images/{project_id}/portraits/{uuid}.jpg|png
+  images/{project_id}/illustrations/{uuid}.jpg|png
 ```
+
+Real Gemini image output uses JPEG (`image/jpeg`). The deterministic fake
+generator may write PNG test images. Image-serving endpoints infer the response
+media type from the stored file extension.
 
 ## Frontend
 
@@ -278,7 +283,8 @@ Frontend (Vitest + React Testing Library):
 
 - key visible states (empty, running, failed, completed, partial portrait)
 
-All automated tests use fake Gemini responses. No quota consumed.
+Automated tests use fake Gemini responses or injected SDK stubs. No quota is
+consumed.
 
 ## CORS
 
