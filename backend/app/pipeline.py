@@ -1,0 +1,32 @@
+from enum import Enum
+
+
+class PipelineProgress(str, Enum):
+    CREATED = "CREATED"
+    STYLE_SET = "STYLE_SET"
+    CHARACTERS_GENERATED = "CHARACTERS_GENERATED"
+    PORTRAITS_GENERATED = "PORTRAITS_GENERATED"
+    CHAPTERS_GENERATED = "CHAPTERS_GENERATED"
+    DONE = "DONE"
+
+
+class CurrentStep(str, Enum):
+    STYLE = "STYLE"
+    CHARACTERS = "CHARACTERS"
+    PORTRAITS = "PORTRAITS"
+    CHAPTERS = "CHAPTERS"
+    ILLUSTRATIONS = "ILLUSTRATIONS"
+
+
+class StepState(str, Enum):
+    IDLE = "IDLE"
+    RUNNING = "RUNNING"
+    FAILED = "FAILED"
+    STRANDED = "STRANDED"
+
+
+class PortraitState(str, Enum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"

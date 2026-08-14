@@ -4,8 +4,11 @@ from app.main import app
 
 
 def test_health_returns_ok() -> None:
-    with TestClient(app) as client:
+    client = TestClient(app)
+    try:
         response = client.get("/api/health")
+    finally:
+        client.close()
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
