@@ -209,6 +209,9 @@ def test_portrait_failure_retry_skips_completed_portraits(
     assert characters_after_failure[0]["portrait_available"] is True
     assert characters_after_failure[1]["portrait_status"] == PortraitState.FAILED.value
     assert characters_after_failure[1]["portrait_available"] is False
+    assert fake.initialize_image_context_call_count == 1
+    assert fake.generate_portrait_calls[0].previous_interaction_id == "image-style-seed-1"
+    assert fake.generate_portrait_calls[1].previous_interaction_id == "image-portrait-1"
     assert fake.portrait_call_count_for("Mole") == 1
     assert fake.portrait_call_count_for("Rat") == 1
 
@@ -227,6 +230,8 @@ def test_portrait_failure_retry_skips_completed_portraits(
     )
     assert fake.portrait_call_count_for("Mole") == 1
     assert fake.portrait_call_count_for("Rat") == 2
+    assert fake.initialize_image_context_call_count == 1
+    assert fake.generate_portrait_calls[2].previous_interaction_id == "image-portrait-1"
     assert second_rows[0].portrait_path == first_portrait_path
 
 
@@ -334,9 +339,13 @@ def test_full_five_step_fake_flow_and_cursor_chains(api_client, api_context) -> 
     assert fake.generate_chapters_calls[0].previous_interaction_id == "text-characters-1"
     assert fake.create_book_context_calls[0].uploaded_book.uri == "fake://books/1"
     assert fake.generate_style_calls[0].previous_interaction_id == "text-book-context-1"
-    assert fake.generate_portrait_calls[0].previous_interaction_id is None
+    assert fake.initialize_image_context_calls[0].art_style == final["art_style"]
+    assert fake.generate_portrait_calls[0].previous_interaction_id == "image-style-seed-1"
     assert fake.generate_portrait_calls[1].previous_interaction_id == "image-portrait-1"
-    assert fake.generate_illustration_calls[0].previous_interaction_id == "image-portrait-2"
+    assert fake.prepare_chapter_illustration_context_calls[0].previous_interaction_id == "image-portrait-2"
+    assert fake.prepare_chapter_illustration_context_calls[0].art_style == final["art_style"]
+    assert fake.generate_illustration_calls[0].art_style == final["art_style"]
+    assert fake.generate_illustration_calls[0].previous_interaction_id == "image-chapter-transition-1"
 
     rows = character_rows(api_context, project_id)
     assert len(rows) == 2

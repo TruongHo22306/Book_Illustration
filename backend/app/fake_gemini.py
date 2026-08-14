@@ -4,7 +4,14 @@ import base64
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.generation import ImageResult, NamedPrompt, PromptListResult, TextResult, UploadedBook
+from app.generation import (
+    ImageResult,
+    InteractionResult,
+    NamedPrompt,
+    PromptListResult,
+    TextResult,
+    UploadedBook,
+)
 
 
 PNG_BYTES = base64.b64decode(
@@ -43,7 +50,20 @@ class GeneratePortraitCall:
 
 
 @dataclass(frozen=True)
+class InitializeImageContextCall:
+    art_style: str | None
+
+
+@dataclass(frozen=True)
 class GenerateChaptersCall:
+    previous_interaction_id: str | None
+
+
+@dataclass(frozen=True)
+class PrepareChapterIllustrationContextCall:
+    chapter_name: str
+    chapter_prompt: str
+    art_style: str | None
     previous_interaction_id: str | None
 
 
@@ -51,6 +71,7 @@ class GenerateChaptersCall:
 class GenerateIllustrationCall:
     chapter_name: str
     chapter_prompt: str
+    art_style: str | None
     previous_interaction_id: str | None
 
 
@@ -61,7 +82,11 @@ class FakeGeminiClient:
         self.generate_style_calls: list[GenerateStyleCall] = []
         self.generate_characters_calls: list[GenerateCharactersCall] = []
         self.generate_portrait_calls: list[GeneratePortraitCall] = []
+        self.initialize_image_context_calls: list[InitializeImageContextCall] = []
         self.generate_chapters_calls: list[GenerateChaptersCall] = []
+        self.prepare_chapter_illustration_context_calls: list[
+            PrepareChapterIllustrationContextCall
+        ] = []
         self.generate_illustration_calls: list[GenerateIllustrationCall] = []
         self._failures: dict[str, dict[int, str]] = {}
 
@@ -94,8 +119,16 @@ class FakeGeminiClient:
         return len(self.generate_portrait_calls)
 
     @property
+    def initialize_image_context_call_count(self) -> int:
+        return len(self.initialize_image_context_calls)
+
+    @property
     def generate_chapters_call_count(self) -> int:
         return len(self.generate_chapters_calls)
+
+    @property
+    def prepare_chapter_illustration_context_call_count(self) -> int:
+        return len(self.prepare_chapter_illustration_context_calls)
 
     @property
     def generate_illustration_call_count(self) -> int:
@@ -109,7 +142,9 @@ class FakeGeminiClient:
             + self.generate_style_call_count
             + self.generate_characters_call_count
             + self.generate_portrait_call_count
+            + self.initialize_image_context_call_count
             + self.generate_chapters_call_count
+            + self.prepare_chapter_illustration_context_call_count
             + self.generate_illustration_call_count
         )
 
@@ -203,6 +238,17 @@ class FakeGeminiClient:
             interaction_id=f"image-portrait-{call_number}",
         )
 
+    def initialize_image_context(
+        self,
+        art_style: str | None,
+    ) -> InteractionResult:
+        self.initialize_image_context_calls.append(
+            InitializeImageContextCall(art_style=art_style)
+        )
+        call_number = self.initialize_image_context_call_count
+        self._maybe_fail("initialize_image_context", call_number)
+        return InteractionResult(interaction_id=f"image-style-seed-{call_number}")
+
     def generate_chapters(
         self,
         previous_interaction_id: str | None,
@@ -226,16 +272,39 @@ class FakeGeminiClient:
             interaction_id=f"text-chapters-{call_number}",
         )
 
+    def prepare_chapter_illustration_context(
+        self,
+        chapter_name: str,
+        chapter_prompt: str,
+        art_style: str | None,
+        previous_interaction_id: str | None,
+    ) -> InteractionResult:
+        self.prepare_chapter_illustration_context_calls.append(
+            PrepareChapterIllustrationContextCall(
+                chapter_name=chapter_name,
+                chapter_prompt=chapter_prompt,
+                art_style=art_style,
+                previous_interaction_id=previous_interaction_id,
+            )
+        )
+        call_number = self.prepare_chapter_illustration_context_call_count
+        self._maybe_fail("prepare_chapter_illustration_context", call_number)
+        return InteractionResult(
+            interaction_id=f"image-chapter-transition-{call_number}"
+        )
+
     def generate_illustration(
         self,
         chapter_name: str,
         chapter_prompt: str,
+        art_style: str | None,
         previous_interaction_id: str | None,
     ) -> ImageResult:
         self.generate_illustration_calls.append(
             GenerateIllustrationCall(
                 chapter_name=chapter_name,
                 chapter_prompt=chapter_prompt,
+                art_style=art_style,
                 previous_interaction_id=previous_interaction_id,
             )
         )

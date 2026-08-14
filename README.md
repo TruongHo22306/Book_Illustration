@@ -46,14 +46,17 @@ for the current local defaults:
 - `DATABASE_URL`
 - `SESSION_SECRET`
 - `STORAGE_ROOT`
-- `GENERATION_BACKEND` (`real` for normal Gemini text generation, `fake` for
+- `GENERATION_BACKEND` (`real` for normal Gemini generation, `fake` for
   deterministic local generation in tests)
 - `GEMINI_API_KEY` (required when `GENERATION_BACKEND=real`)
 - `GEMINI_TEXT_MODEL`
+- `GEMINI_IMAGE_MODEL`
 
-Automated tests use deterministic fake generation and do not call Gemini or
-consume API quota. At the Phase 2.6 checkpoint, real Gemini text generation is
-implemented; real image generation is not implemented yet.
+Automated tests use deterministic fake generation or injected SDK stubs and do
+not call Gemini or consume API quota. At the Phase 2.7A checkpoint, the
+production backend uses real Gemini, the real text path has been manually
+live-verified, and the real image implementation exists with mocked SDK
+verification. Live real-image verification is intentionally pending Phase 2.7B.
 
 ## Documentation
 

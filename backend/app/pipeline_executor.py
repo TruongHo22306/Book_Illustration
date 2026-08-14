@@ -142,6 +142,17 @@ def _execute_portraits(
         CurrentStep.PORTRAITS,
         PipelineProgress.CHARACTERS_GENERATED,
     )
+    if project.image_interaction_id is None:
+        image_context = client.initialize_image_context(project.art_style)
+        project.image_interaction_id = image_context.interaction_id
+        session.commit()
+        project = _load_running_project(
+            session,
+            project_id,
+            CurrentStep.PORTRAITS,
+            PipelineProgress.CHARACTERS_GENERATED,
+        )
+
     character_ids = session.scalars(
         select(Character.id)
         .where(Character.project_id == project.id)
@@ -246,10 +257,17 @@ def _execute_illustrations(
     if not project.chapter_prompt:
         raise RuntimeError("Chapter prompt is required before illustration generation")
 
+    illustration_context = client.prepare_chapter_illustration_context(
+        chapter_name=project.chapter_name or "Chapter",
+        chapter_prompt=project.chapter_prompt,
+        art_style=project.art_style,
+        previous_interaction_id=project.image_interaction_id,
+    )
     result = client.generate_illustration(
         chapter_name=project.chapter_name or "Chapter",
         chapter_prompt=project.chapter_prompt,
-        previous_interaction_id=project.image_interaction_id,
+        art_style=project.art_style,
+        previous_interaction_id=illustration_context.interaction_id,
     )
     illustration_path = write_generated_image(
         project_id=project.id,

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 from pathlib import Path
@@ -8,6 +10,7 @@ from typing import Any
 from app.generation import (
     GenerationConfigurationError,
     ImageResult,
+    InteractionResult,
     NamedPrompt,
     PromptListResult,
     TextResult,
@@ -16,6 +19,7 @@ from app.generation import (
 
 
 DEFAULT_TEXT_MODEL = "gemini-3.6-flash"
+DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
 TEXT_MIME_TYPE = "text/plain"
 JSON_RESPONSE_FORMAT = {
     "mime_type": "application/json",
@@ -37,6 +41,19 @@ JSON_RESPONSE_FORMAT = {
         "required": ["items"],
     },
 }
+IMAGE_RESPONSE_FORMAT = {
+    "type": "image",
+    "mime_type": "image/png",
+    "aspect_ratio": "1:1",
+    "image_size": "1K",
+}
+IMAGE_SYSTEM_INSTRUCTION = (
+    "Generate cohesive storybook images for a book illustration pipeline. "
+    "Follow the selected art style. Preserve consistent character appearance "
+    "across the image interaction chain. Produce polished illustration-quality "
+    "content. Avoid unwanted title text, captions, borders, frames, watermarks, "
+    "signatures, speech bubbles, and UI elements unless explicitly requested."
+)
 
 
 class RealGeminiGenerationError(RuntimeError):
@@ -48,6 +65,7 @@ class RealGeminiClient:
         self,
         client: Any | None = None,
         text_model: str | None = None,
+        image_model: str | None = None,
         api_key: str | None = None,
     ) -> None:
         self._client = client
@@ -55,6 +73,9 @@ class RealGeminiClient:
         self.text_model = (text_model or os.getenv("GEMINI_TEXT_MODEL") or DEFAULT_TEXT_MODEL).strip()
         if not self.text_model:
             self.text_model = DEFAULT_TEXT_MODEL
+        self.image_model = (image_model or os.getenv("GEMINI_IMAGE_MODEL") or DEFAULT_IMAGE_MODEL).strip()
+        if not self.image_model:
+            self.image_model = DEFAULT_IMAGE_MODEL
 
     def upload_book(self, local_path: Path) -> UploadedBook:
         uploaded_file = self._sdk_client.files.upload(file=local_path)
@@ -178,19 +199,86 @@ class RealGeminiClient:
         art_style: str | None,
         previous_interaction_id: str | None,
     ) -> ImageResult:
-        raise RealGeminiGenerationError(
-            "Real image generation is not implemented until Phase 2.7"
+        interaction = self._create_image_interaction(
+            prompt=_portrait_prompt(character_name, image_prompt, art_style),
+            previous_interaction_id=previous_interaction_id,
+        )
+        return ImageResult(
+            image_bytes=_decoded_output_image(interaction),
+            interaction_id=_response_interaction_id(interaction),
+        )
+
+    def initialize_image_context(
+        self,
+        art_style: str | None,
+    ) -> InteractionResult:
+        interaction = self._create_image_context_interaction(
+            prompt=_image_context_prompt(art_style),
+            previous_interaction_id=None,
+        )
+        return InteractionResult(
+            interaction_id=_response_interaction_id(interaction),
         )
 
     def generate_illustration(
         self,
         chapter_name: str,
         chapter_prompt: str,
+        art_style: str | None,
         previous_interaction_id: str | None,
     ) -> ImageResult:
-        raise RealGeminiGenerationError(
-            "Real image generation is not implemented until Phase 2.7"
+        interaction = self._create_image_interaction(
+            prompt=_illustration_prompt(chapter_name, chapter_prompt, art_style),
+            previous_interaction_id=previous_interaction_id,
         )
+        return ImageResult(
+            image_bytes=_decoded_output_image(interaction),
+            interaction_id=_response_interaction_id(interaction),
+        )
+
+    def prepare_chapter_illustration_context(
+        self,
+        chapter_name: str,
+        chapter_prompt: str,
+        art_style: str | None,
+        previous_interaction_id: str | None,
+    ) -> InteractionResult:
+        interaction = self._create_image_context_interaction(
+            prompt=_chapter_transition_prompt(chapter_name, chapter_prompt, art_style),
+            previous_interaction_id=previous_interaction_id,
+        )
+        return InteractionResult(
+            interaction_id=_response_interaction_id(interaction),
+        )
+
+    def _create_image_interaction(
+        self,
+        prompt: str,
+        previous_interaction_id: str | None,
+    ) -> Any:
+        kwargs: dict[str, Any] = {
+            "model": self.image_model,
+            "input": prompt,
+            "system_instruction": IMAGE_SYSTEM_INSTRUCTION,
+            "response_format": dict(IMAGE_RESPONSE_FORMAT),
+        }
+        if previous_interaction_id:
+            kwargs["previous_interaction_id"] = previous_interaction_id
+        return self._sdk_client.interactions.create(**kwargs)
+
+    def _create_image_context_interaction(
+        self,
+        prompt: str,
+        previous_interaction_id: str | None,
+    ) -> Any:
+        kwargs: dict[str, Any] = {
+            "model": self.image_model,
+            "input": prompt,
+            "system_instruction": IMAGE_SYSTEM_INSTRUCTION,
+        }
+        if previous_interaction_id:
+            kwargs["previous_interaction_id"] = previous_interaction_id
+        return self._sdk_client.interactions.create(**kwargs)
 
     @property
     def _sdk_client(self):
@@ -266,3 +354,83 @@ def _validated_prompt_items(interaction: Any, label: str) -> list[NamedPrompt]:
         items.append(NamedPrompt(name=name, prompt=prompt))
 
     return items
+
+
+def _decoded_output_image(interaction: Any) -> bytes:
+    output_image = getattr(interaction, "output_image", None)
+    if output_image is None:
+        raise RealGeminiGenerationError("Gemini response missing image output")
+
+    data = getattr(output_image, "data", None)
+    if not isinstance(data, str) or not data.strip():
+        raise RealGeminiGenerationError("Gemini returned invalid image data")
+
+    try:
+        image_bytes = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise RealGeminiGenerationError("Gemini returned invalid image data") from exc
+
+    if not image_bytes:
+        raise RealGeminiGenerationError("Gemini returned empty image data")
+
+    return image_bytes
+
+
+def _portrait_prompt(
+    character_name: str,
+    image_prompt: str,
+    art_style: str | None,
+) -> str:
+    style = art_style or "Use the established book illustration style."
+    return (
+        "Generate a character portrait for the book illustration pipeline.\n"
+        f"Character name: {character_name}\n"
+        f"Persisted character prompt: {image_prompt}\n"
+        f"Art style: {style}\n"
+        "If this is the first image interaction, initialize the image chain with "
+        "this style and these shared image rules. If prior image context is "
+        "provided, continue it without changing completed character designs."
+    )
+
+
+def _image_context_prompt(art_style: str | None) -> str:
+    style = art_style or "Use the established book illustration style."
+    return (
+        "Initialize the image interaction chain for character portrait generation.\n"
+        f"Art style: {style}\n"
+        f"Shared image instructions: {IMAGE_SYSTEM_INSTRUCTION}"
+    )
+
+
+def _chapter_transition_prompt(
+    chapter_name: str,
+    chapter_prompt: str,
+    art_style: str | None,
+) -> str:
+    style = art_style or "Use the established book illustration style."
+    return (
+        "Begin the chapter illustration phase in this image interaction chain.\n"
+        "Use the previously generated character illustrations as visual context "
+        "and preserve character consistency in the next generated scene.\n"
+        f"Chapter name: {chapter_name}\n"
+        f"Persisted chapter prompt: {chapter_prompt}\n"
+        f"Art style: {style}"
+    )
+
+
+def _illustration_prompt(
+    chapter_name: str,
+    chapter_prompt: str,
+    art_style: str | None,
+) -> str:
+    style = art_style or "Use the established book illustration style."
+    return (
+        "Generate the final chapter illustration for the book illustration pipeline.\n"
+        f"Chapter name: {chapter_name}\n"
+        f"Persisted chapter prompt: {chapter_prompt}\n"
+        f"Art style: {style}\n"
+        "Preserve visual consistency with the character illustrations already "
+        "present in the image interaction history. If no previous image "
+        "interaction exists, create a standalone chapter illustration from the "
+        "persisted chapter prompt and art style."
+    )

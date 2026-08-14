@@ -41,6 +41,10 @@ def resolve_storage_path(relative_path: str) -> Path:
     return _resolve_relative_path(relative_path)
 
 
+def read_storage_bytes(relative_path: str) -> bytes:
+    return _resolve_relative_path(relative_path).read_bytes()
+
+
 def delete_book_text(relative_path: str) -> None:
     try:
         _resolve_relative_path(relative_path).unlink(missing_ok=True)

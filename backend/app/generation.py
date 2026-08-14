@@ -37,6 +37,11 @@ class ImageResult:
     interaction_id: str
 
 
+@dataclass(frozen=True)
+class InteractionResult:
+    interaction_id: str
+
+
 class GenerationClient(Protocol):
     def upload_book(self, local_path: Path) -> UploadedBook:
         ...
@@ -67,16 +72,32 @@ class GenerationClient(Protocol):
     ) -> ImageResult:
         ...
 
+    def initialize_image_context(
+        self,
+        art_style: str | None,
+    ) -> InteractionResult:
+        ...
+
     def generate_chapters(
         self,
         previous_interaction_id: str | None,
     ) -> PromptListResult:
         ...
 
+    def prepare_chapter_illustration_context(
+        self,
+        chapter_name: str,
+        chapter_prompt: str,
+        art_style: str | None,
+        previous_interaction_id: str | None,
+    ) -> InteractionResult:
+        ...
+
     def generate_illustration(
         self,
         chapter_name: str,
         chapter_prompt: str,
+        art_style: str | None,
         previous_interaction_id: str | None,
     ) -> ImageResult:
         ...

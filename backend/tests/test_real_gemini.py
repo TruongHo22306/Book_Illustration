@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,6 +13,11 @@ from app.generation import (
     set_generation_client,
 )
 from app.real_gemini import RealGeminiClient, RealGeminiGenerationError
+
+
+PNG_BYTES = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII="
+)
 
 
 class StubFiles:
@@ -51,6 +57,17 @@ class StubGoogleClient:
 
 def response(interaction_id: str, output_text: str) -> SimpleNamespace:
     return SimpleNamespace(id=interaction_id, output_text=output_text)
+
+
+def image_response(interaction_id: str, image_data: str) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=interaction_id,
+        output_image=SimpleNamespace(data=image_data),
+    )
+
+
+def encoded_png() -> str:
+    return base64.b64encode(PNG_BYTES).decode("ascii")
 
 
 @pytest.fixture(autouse=True)
@@ -230,17 +247,221 @@ def test_invalid_chapter_structured_output_is_rejected(output_text: str) -> None
         client.generate_chapters("characters-1")
 
 
-def test_real_image_methods_fail_without_fake_fallback() -> None:
+def test_real_portrait_uses_image_model_prompt_config_and_decodes_output() -> None:
     sdk = StubGoogleClient()
-    client = RealGeminiClient(client=sdk, text_model="test-model")
+    sdk.interactions.responses.append(image_response("image-portrait-1", encoded_png()))
+    client = RealGeminiClient(
+        client=sdk,
+        text_model="test-text-model",
+        image_model="test-image-model",
+    )
 
-    with pytest.raises(RealGeminiGenerationError, match="Phase 2.7"):
-        client.generate_portrait("Mole", "prompt", "style", None)
+    result = client.generate_portrait(
+        character_name="Mole",
+        image_prompt="Adult Mole in a neat waistcoat",
+        art_style="storybook watercolor",
+        previous_interaction_id=None,
+    )
 
-    with pytest.raises(RealGeminiGenerationError, match="Phase 2.7"):
-        client.generate_illustration("Chapter", "prompt", None)
+    call = sdk.interactions.create_calls[0]
+    prompt = str(call["input"]).lower()
+    system_instruction = call["system_instruction"].lower()
+    response_format = call["response_format"]
 
-    assert sdk.interactions.create_calls == []
+    assert call["model"] == "test-image-model"
+    assert "previous_interaction_id" not in call
+    assert "mole" in prompt
+    assert "neat waistcoat" in prompt
+    assert "storybook watercolor" in prompt
+    assert "character portrait" in prompt
+    assert "consistent" in system_instruction
+    assert "title" in system_instruction
+    assert "caption" in system_instruction
+    assert "border" in system_instruction
+    assert response_format["type"] == "image"
+    assert response_format["mime_type"] == "image/png"
+    assert response_format["image_size"] == "1K"
+    assert response_format["image_size"] not in {"2K", "4K"}
+    assert result.image_bytes == PNG_BYTES
+    assert result.interaction_id == "image-portrait-1"
+
+
+def test_image_context_seed_uses_image_model_style_and_shared_instructions() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(response("image-seed-1", "context ready"))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    result = client.initialize_image_context("storybook watercolor")
+
+    call = sdk.interactions.create_calls[0]
+    prompt = call["input"].lower()
+    assert call["model"] == "test-image"
+    assert "previous_interaction_id" not in call
+    assert "response_format" not in call
+    assert "storybook watercolor" in prompt
+    assert "shared image instructions" in prompt
+    assert "consistent character appearance" in prompt
+    assert "title" in prompt
+    assert call["system_instruction"]
+    assert result.interaction_id == "image-seed-1"
+
+
+def test_subsequent_portrait_forwards_previous_image_interaction() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(image_response("image-portrait-2", encoded_png()))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    result = client.generate_portrait(
+        character_name="Rat",
+        image_prompt="Adult Rat rowing a small boat",
+        art_style="storybook watercolor",
+        previous_interaction_id="image-portrait-1",
+    )
+
+    call = sdk.interactions.create_calls[0]
+    assert call["previous_interaction_id"] == "image-portrait-1"
+    assert result.interaction_id == "image-portrait-2"
+
+
+def test_chapter_transition_uses_previous_cursor_and_consistency_instruction() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(response("image-transition-1", "ready"))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    result = client.prepare_chapter_illustration_context(
+        chapter_name="Riverbank Morning",
+        chapter_prompt="Mole and Rat beside a quiet river",
+        art_style="storybook watercolor",
+        previous_interaction_id="image-portrait-2",
+    )
+
+    call = sdk.interactions.create_calls[0]
+    prompt = call["input"].lower()
+    assert call["model"] == "test-image"
+    assert call["previous_interaction_id"] == "image-portrait-2"
+    assert "response_format" not in call
+    assert "chapter illustration phase" in prompt
+    assert "previously generated character illustrations" in prompt
+    assert "preserve character consistency" in prompt
+    assert "riverbank morning" in prompt
+    assert "storybook watercolor" in prompt
+    assert call["system_instruction"]
+    assert result.interaction_id == "image-transition-1"
+
+
+def test_illustration_uses_chapter_style_previous_and_consistency_prompt() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(image_response("image-illustration-1", encoded_png()))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    result = client.generate_illustration(
+        chapter_name="Riverbank Morning",
+        chapter_prompt="Mole and Rat beside a quiet river",
+        art_style="storybook watercolor",
+        previous_interaction_id="image-portrait-2",
+    )
+
+    call = sdk.interactions.create_calls[0]
+    prompt = str(call["input"]).lower()
+
+    assert call["model"] == "test-image"
+    assert call["previous_interaction_id"] == "image-portrait-2"
+    assert "riverbank morning" in prompt
+    assert "mole and rat" in prompt
+    assert "storybook watercolor" in prompt
+    assert "character" in prompt
+    assert "consistency" in prompt
+    assert result.image_bytes == PNG_BYTES
+    assert result.interaction_id == "image-illustration-1"
+
+
+def test_illustration_without_prior_image_cursor_still_uses_style() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(image_response("image-illustration-1", encoded_png()))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    client.generate_illustration(
+        chapter_name="Riverbank Morning",
+        chapter_prompt="Mole and Rat beside a quiet river",
+        art_style="storybook watercolor",
+        previous_interaction_id=None,
+    )
+
+    call = sdk.interactions.create_calls[0]
+    prompt = str(call["input"]).lower()
+    assert "previous_interaction_id" not in call
+    assert "storybook watercolor" in prompt
+
+
+def test_image_system_instruction_is_sent_on_each_image_interaction() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.extend(
+        [
+            response("image-seed-1", "context ready"),
+            image_response("image-portrait-1", encoded_png()),
+            response("image-transition-1", "transition ready"),
+            image_response("image-illustration-1", encoded_png()),
+        ]
+    )
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    client.initialize_image_context("style")
+    client.generate_portrait("Mole", "portrait prompt", "style", None)
+    client.prepare_chapter_illustration_context(
+        "Chapter",
+        "scene prompt",
+        "style",
+        "image-portrait-1",
+    )
+    client.generate_illustration("Chapter", "scene prompt", "style", "image-transition-1")
+
+    first_instruction = sdk.interactions.create_calls[0]["system_instruction"]
+    assert all(
+        call["system_instruction"] == first_instruction
+        for call in sdk.interactions.create_calls
+    )
+    assert "consistent character appearance" in first_instruction.lower()
+
+
+def test_image_methods_never_call_fake_client() -> None:
+    sdk = StubGoogleClient()
+    fake = FakeGeminiClient()
+    sdk.interactions.responses.append(image_response("image-portrait-1", encoded_png()))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    client.generate_portrait("Mole", "portrait prompt", "style", None)
+
+    assert fake.generate_portrait_call_count == 0
+    assert len(sdk.interactions.create_calls) == 1
+
+
+def test_missing_image_output_is_rejected() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(SimpleNamespace(id="image-missing"))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    with pytest.raises(RealGeminiGenerationError, match="image output"):
+        client.generate_portrait("Mole", "portrait prompt", "style", None)
+
+
+def test_invalid_image_data_is_rejected() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(image_response("image-invalid", "not valid base64"))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    with pytest.raises(RealGeminiGenerationError, match="image data"):
+        client.generate_portrait("Mole", "portrait prompt", "style", None)
+
+
+def test_image_sdk_errors_are_not_retried_by_application() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(RuntimeError("quota exhausted"))
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    with pytest.raises(RuntimeError, match="quota exhausted"):
+        client.generate_portrait("Mole", "portrait prompt", "style", None)
+
+    assert len(sdk.interactions.create_calls) == 1
 
 
 def test_sdk_errors_are_not_retried_by_application() -> None:

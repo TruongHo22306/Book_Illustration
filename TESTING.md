@@ -9,8 +9,8 @@ Frontend tests use Vitest with React Testing Library.
 ## Gemini APIs
 
 Automated tests will not call real Gemini APIs. Gemini calls are external,
-quota-bearing, and non-deterministic, so future Gemini-facing tests will use a
-deterministic fake implementation instead.
+quota-bearing, and non-deterministic, so Gemini-facing tests use deterministic
+fake generation or injected Google SDK stubs instead.
 
 ## Current automated tests
 
@@ -88,6 +88,23 @@ deterministic fake implementation instead.
   text interaction cursor and the configured text model.
 - Backend: structured real character/chapter response parsing rejects invalid
   name/prompt output.
+- Backend: real image adapter tests use an injected Google SDK stub to verify
+  configured image model selection, image style seed construction,
+  portrait/illustration prompt construction, chapter-transition construction,
+  per-call image system instructions, supported 1K image response format,
+  output-image base64 decoding, missing/invalid image rejection, and no
+  application retry wrapper.
+- Backend: mocked real-image executor integration verifies the
+  notebook-faithful image sequence: image style seed -> portrait 1 ->
+  portrait 2 -> chapter transition -> illustration.
+- Backend: mocked real-image executor integration verifies generated image
+  persistence, text/image cursor separation, zero-character portrait seeding,
+  seed persistence across portrait failure, explicit portrait retry without
+  reseeding, and no automatic retry loop.
+- Backend: authenticated image-serving endpoints require signed-cookie auth,
+  enforce project/user ownership and character membership, return `image/png`
+  bytes for available portraits/illustrations, and return 404 for unavailable
+  or cross-user images without exposing internal paths.
 - Backend: STYLE retry preserves uploaded file references and the committed
   book-context cursor after style generation fails.
 - Frontend: `App` renders "Book Illustration Studio".
@@ -105,7 +122,7 @@ python scripts/test.py
 
 Result:
 
-- Backend: 86 passed.
+- Backend: 105 passed.
 - Frontend: 1 test file passed, 1 test passed.
 - Overall command exit code: 0.
 
@@ -124,7 +141,13 @@ Result:
 - STYLE returned a non-empty book-relevant style description.
 - Structured character items returned: 1.
 - Structured chapter items returned: 3.
-- The real model returned 3 chapter candidates,which confirm why the application
+- The real model returned 3 chapter candidates, which confirms why the application
   enforces the required maximum of 1 chapter server-side before persistence.
 - Interaction IDs were returned and text chaining succeeded.
 - No portrait, image, or illustration Gemini call was made.
+
+## Manual real Gemini image smoke
+
+Phase 2.7A did not run a live Gemini image-generation smoke. The real image
+path is implemented and tested against mocked SDK contracts only. Live real
+image verification remains pending for Phase 2.7B.
