@@ -25,6 +25,23 @@ deterministic fake implementation instead.
 - Backend: invalid project execution states are rejected by the database.
 - Backend: startup recovery moves persisted `RUNNING` projects to `STRANDED`
   and leaves `IDLE`, `FAILED`, and `STRANDED` unchanged.
+- Backend: signed-cookie session creation, lookup, current-session read, and
+  logout are covered.
+- Backend: email normalization reuses the same user and does not overwrite an
+  existing user's name.
+- Backend: protected project APIs return HTTP 401 without authentication.
+- Backend: project creation supports exactly one of pasted text or UTF-8 `.txt`
+  upload, preserves exact text, and rejects invalid inputs.
+- Backend: project list is scoped to the current user, deterministic
+  newest-first, and omits full book text/internal storage paths.
+- Backend: project detail is owner-scoped, returns exact full book text from
+  local storage, reports illustration availability, and omits internal storage
+  paths.
+- Backend: local book storage writes generated `.txt` paths under
+  `STORAGE_ROOT` and preserves exact UTF-8 content.
+- Backend: local storage rejects path traversal reads.
+- Backend: project creation removes a newly-written book file if the database
+  commit fails.
 - Frontend: `App` renders "Book Illustration Studio".
 
 This document will be updated with real test results as implementation
@@ -40,6 +57,6 @@ python scripts/test.py
 
 Result:
 
-- Backend: 16 passed.
+- Backend: 37 passed.
 - Frontend: 1 test file passed, 1 test passed.
 - Overall command exit code: 0.

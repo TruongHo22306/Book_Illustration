@@ -1,11 +1,18 @@
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.database import SessionLocal, init_db
 from app.recovery import recover_stranded_projects
+from app.routers.projects import router as projects_router
+from app.routers.session import router as session_router
+
+
+SESSION_SECRET = os.getenv("SESSION_SECRET") or "local-development-session-secret"
 
 
 @asynccontextmanager
@@ -19,6 +26,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
+    SessionMiddleware,
+    secret_key=SESSION_SECRET,
+    session_cookie="book_illustration_session",
+    same_site="lax",
+    https_only=False,
+)
+
+app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
@@ -28,6 +43,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(session_router)
+app.include_router(projects_router)
 
 
 @app.get("/api/health")

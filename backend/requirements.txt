@@ -1,5 +1,7 @@
 fastapi
 httpx
+itsdangerous
+python-multipart
 pytest<9
 SQLAlchemy>=2,<3
 uvicorn[standard]

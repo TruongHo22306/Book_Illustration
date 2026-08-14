@@ -38,10 +38,19 @@ Run automated tests:
 python scripts/test.py
 ```
 
+## Configuration
+
+Runtime configuration is read from environment variables. See `.env.example`
+for the current local defaults:
+
+- `DATABASE_URL`
+- `SESSION_SECRET`
+- `STORAGE_ROOT`
+
 ## Documentation
 
-- `docs/plan.md` — implementation plan
-- `docs/architecture.md` — architecture and schema
-- `docs/notebook-research.md` — reference notebook findings
-- `DECISIONS.md` — architecture decisions
-- `docs/reviews/` — architecture reviews
+- `docs/plan.md` - implementation plan
+- `docs/architecture.md` - architecture and schema
+- `docs/notebook-research.md` - reference notebook findings
+- `DECISIONS.md` - architecture decisions
+- `docs/reviews/` - architecture reviews
