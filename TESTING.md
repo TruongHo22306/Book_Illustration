@@ -76,6 +76,20 @@ deterministic fake implementation instead.
 - Backend: a failed fake generation attempt is not automatically retried.
 - Backend: the full fake five-step flow reaches DONE with completed portraits,
   one chapter, and illustration availability.
+- Backend: generation provider selection covers `fake`, `real`, and invalid
+  configuration values.
+- Backend: `RealGeminiClient` is covered with an injected Google SDK stub, so
+  automated tests make zero external Gemini calls.
+- Backend: real text upload request mapping covers Gemini Files API file
+  name/URI handling.
+- Backend: book-context interaction request construction covers document URI
+  input and no `previous_interaction_id`.
+- Backend: STYLE, CHARACTERS, and CHAPTERS real text requests use the persisted
+  text interaction cursor and the configured text model.
+- Backend: structured real character/chapter response parsing rejects invalid
+  name/prompt output.
+- Backend: STYLE retry preserves uploaded file references and the committed
+  book-context cursor after style generation fails.
 - Frontend: `App` renders "Book Illustration Studio".
 
 This document will be updated with real test results as implementation
@@ -91,6 +105,26 @@ python scripts/test.py
 
 Result:
 
-- Backend: 68 passed.
+- Backend: 86 passed.
 - Frontend: 1 test file passed, 1 test passed.
 - Overall command exit code: 0.
+
+## Manual real Gemini text smoke
+
+Command run manually:
+
+```bash
+python scripts/smoke_gemini_text.py book.txt
+```
+
+Result:
+
+- Gemini Files API upload succeeded with a returned resource name and URI.
+- Book-context, STYLE, CHARACTERS, and CHAPTERS interactions succeeded.
+- STYLE returned a non-empty book-relevant style description.
+- Structured character items returned: 1.
+- Structured chapter items returned: 3.
+- The real model returned 3 chapter candidates,which confirm why the application
+  enforces the required maximum of 1 chapter server-side before persistence.
+- Interaction IDs were returned and text chaining succeeded.
+- No portrait, image, or illustration Gemini call was made.

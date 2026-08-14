@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 
@@ -8,6 +10,7 @@ from typing import Protocol
 class UploadedBook:
     name: str
     uri: str
+    mime_type: str = "text/plain"
 
 
 @dataclass(frozen=True)
@@ -35,10 +38,17 @@ class ImageResult:
 
 
 class GenerationClient(Protocol):
-    def upload_book(self, title: str, book_text: str) -> UploadedBook:
+    def upload_book(self, local_path: Path) -> UploadedBook:
         ...
 
-    def generate_style(self, book_uri: str, style_hint: str | None) -> TextResult:
+    def create_book_context(self, uploaded_book: UploadedBook) -> TextResult:
+        ...
+
+    def generate_style(
+        self,
+        previous_interaction_id: str,
+        style_hint: str | None,
+    ) -> TextResult:
         ...
 
     def generate_characters(
@@ -72,15 +82,29 @@ class GenerationClient(Protocol):
         ...
 
 
+class GenerationConfigurationError(RuntimeError):
+    pass
+
+
 _generation_client: GenerationClient | None = None
 
 
 def get_generation_client() -> GenerationClient:
     global _generation_client
     if _generation_client is None:
-        from app.fake_gemini import FakeGeminiClient
+        generation_backend = os.getenv("GENERATION_BACKEND", "real").strip().lower()
+        if generation_backend == "fake":
+            from app.fake_gemini import FakeGeminiClient
 
-        _generation_client = FakeGeminiClient()
+            _generation_client = FakeGeminiClient()
+        elif generation_backend == "real":
+            from app.real_gemini import RealGeminiClient
+
+            _generation_client = RealGeminiClient()
+        else:
+            raise GenerationConfigurationError(
+                "GENERATION_BACKEND must be one of: real, fake"
+            )
     return _generation_client
 
 

@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.generation import GenerationClient, get_generation_client
+from app.generation import GenerationClient, UploadedBook, get_generation_client
 from app.models import Character, Project
 from app.pipeline import CurrentStep, PipelineProgress, PortraitState, StepState
 from app.pipeline_control import (
@@ -15,7 +15,7 @@ from app.pipeline_control import (
 )
 from app.storage import (
     delete_generated_file,
-    read_book_text,
+    resolve_storage_path,
     write_generated_image,
 )
 
@@ -63,8 +63,7 @@ def _execute_style(
     )
 
     if project.gemini_file_name is None or project.gemini_file_uri is None:
-        book_text = read_book_text(project.book_path)
-        uploaded_book = client.upload_book(project.title, book_text)
+        uploaded_book = client.upload_book(resolve_storage_path(project.book_path))
         project.gemini_file_name = uploaded_book.name
         project.gemini_file_uri = uploaded_book.uri
         session.commit()
@@ -75,7 +74,22 @@ def _execute_style(
             PipelineProgress.CREATED,
         )
 
-    result = client.generate_style(project.gemini_file_uri, style_hint)
+    if project.text_interaction_id is None:
+        uploaded_book = UploadedBook(
+            name=project.gemini_file_name or "",
+            uri=project.gemini_file_uri or "",
+        )
+        book_context = client.create_book_context(uploaded_book)
+        project.text_interaction_id = book_context.interaction_id
+        session.commit()
+        project = _load_running_project(
+            session,
+            project_id,
+            CurrentStep.STYLE,
+            PipelineProgress.CREATED,
+        )
+
+    result = client.generate_style(project.text_interaction_id, style_hint)
     project.art_style = result.text
     project.text_interaction_id = result.interaction_id
     mark_step_succeeded(session, project.id, CurrentStep.STYLE)

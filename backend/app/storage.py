@@ -37,6 +37,10 @@ def read_book_text(relative_path: str) -> str:
     return _resolve_relative_path(relative_path).read_text(encoding="utf-8")
 
 
+def resolve_storage_path(relative_path: str) -> Path:
+    return _resolve_relative_path(relative_path)
+
+
 def delete_book_text(relative_path: str) -> None:
     try:
         _resolve_relative_path(relative_path).unlink(missing_ok=True)

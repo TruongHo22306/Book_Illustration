@@ -46,6 +46,14 @@ for the current local defaults:
 - `DATABASE_URL`
 - `SESSION_SECRET`
 - `STORAGE_ROOT`
+- `GENERATION_BACKEND` (`real` for normal Gemini text generation, `fake` for
+  deterministic local generation in tests)
+- `GEMINI_API_KEY` (required when `GENERATION_BACKEND=real`)
+- `GEMINI_TEXT_MODEL`
+
+Automated tests use deterministic fake generation and do not call Gemini or
+consume API quota. At the Phase 2.6 checkpoint, real Gemini text generation is
+implemented; real image generation is not implemented yet.
 
 ## Documentation
 

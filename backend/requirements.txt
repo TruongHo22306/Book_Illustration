@@ -1,4 +1,5 @@
 fastapi
+google-genai>=2.13,<3
 httpx
 itsdangerous
 python-multipart

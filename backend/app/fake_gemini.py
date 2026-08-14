@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+from pathlib import Path
 
 from app.generation import ImageResult, NamedPrompt, PromptListResult, TextResult, UploadedBook
 
@@ -13,13 +14,17 @@ PNG_BYTES = base64.b64decode(
 
 @dataclass(frozen=True)
 class UploadBookCall:
-    title: str
-    book_text: str
+    local_path: Path
+
+
+@dataclass(frozen=True)
+class CreateBookContextCall:
+    uploaded_book: UploadedBook
 
 
 @dataclass(frozen=True)
 class GenerateStyleCall:
-    book_uri: str
+    previous_interaction_id: str
     style_hint: str | None
 
 
@@ -52,6 +57,7 @@ class GenerateIllustrationCall:
 class FakeGeminiClient:
     def __init__(self) -> None:
         self.upload_book_calls: list[UploadBookCall] = []
+        self.create_book_context_calls: list[CreateBookContextCall] = []
         self.generate_style_calls: list[GenerateStyleCall] = []
         self.generate_characters_calls: list[GenerateCharactersCall] = []
         self.generate_portrait_calls: list[GeneratePortraitCall] = []
@@ -70,6 +76,10 @@ class FakeGeminiClient:
     @property
     def upload_book_call_count(self) -> int:
         return len(self.upload_book_calls)
+
+    @property
+    def create_book_context_call_count(self) -> int:
+        return len(self.create_book_context_calls)
 
     @property
     def generate_style_call_count(self) -> int:
@@ -95,6 +105,7 @@ class FakeGeminiClient:
     def total_generation_calls(self) -> int:
         return (
             self.upload_book_call_count
+            + self.create_book_context_call_count
             + self.generate_style_call_count
             + self.generate_characters_call_count
             + self.generate_portrait_call_count
@@ -109,8 +120,8 @@ class FakeGeminiClient:
             if call.character_name == character_name
         )
 
-    def upload_book(self, title: str, book_text: str) -> UploadedBook:
-        self.upload_book_calls.append(UploadBookCall(title=title, book_text=book_text))
+    def upload_book(self, local_path: Path) -> UploadedBook:
+        self.upload_book_calls.append(UploadBookCall(local_path=local_path))
         call_number = self.upload_book_call_count
         self._maybe_fail("upload_book", call_number)
         return UploadedBook(
@@ -118,9 +129,27 @@ class FakeGeminiClient:
             uri=f"fake://books/{call_number}",
         )
 
-    def generate_style(self, book_uri: str, style_hint: str | None) -> TextResult:
+    def create_book_context(self, uploaded_book: UploadedBook) -> TextResult:
+        self.create_book_context_calls.append(
+            CreateBookContextCall(uploaded_book=uploaded_book)
+        )
+        call_number = self.create_book_context_call_count
+        self._maybe_fail("create_book_context", call_number)
+        return TextResult(
+            text="Fake book context established",
+            interaction_id=f"text-book-context-{call_number}",
+        )
+
+    def generate_style(
+        self,
+        previous_interaction_id: str,
+        style_hint: str | None,
+    ) -> TextResult:
         self.generate_style_calls.append(
-            GenerateStyleCall(book_uri=book_uri, style_hint=style_hint)
+            GenerateStyleCall(
+                previous_interaction_id=previous_interaction_id,
+                style_hint=style_hint,
+            )
         )
         call_number = self.generate_style_call_count
         self._maybe_fail("generate_style", call_number)

@@ -154,20 +154,25 @@ def test_style_upload_once_failure_then_explicit_retry(
     assert failed["step_state"] == StepState.FAILED.value
     assert "style failed once" in failed["last_error"]
     assert fake.upload_book_call_count == 1
+    assert fake.create_book_context_call_count == 1
     assert fake.generate_style_call_count == 1
 
     after_failure = stored_project(api_context, project_id)
     assert after_failure.gemini_file_name is not None
     assert after_failure.gemini_file_uri is not None
+    assert after_failure.text_interaction_id == "text-book-context-1"
     persisted_file_name = after_failure.gemini_file_name
     persisted_file_uri = after_failure.gemini_file_uri
+    persisted_context_id = after_failure.text_interaction_id
 
     retry = run_step(api_client, project_id, CurrentStep.STYLE)
     succeeded = project_detail(api_client, project_id)
 
     assert retry.status_code == 202
     assert fake.upload_book_call_count == 1
+    assert fake.create_book_context_call_count == 1
     assert fake.generate_style_call_count == 2
+    assert fake.generate_style_calls[1].previous_interaction_id == persisted_context_id
     assert fake.generate_characters_call_count == 0
     assert succeeded["pipeline_progress"] == PipelineProgress.STYLE_SET.value
     assert succeeded["current_step"] == CurrentStep.CHARACTERS.value
@@ -177,6 +182,7 @@ def test_style_upload_once_failure_then_explicit_retry(
     after_retry = stored_project(api_context, project_id)
     assert after_retry.gemini_file_name == persisted_file_name
     assert after_retry.gemini_file_uri == persisted_file_uri
+    assert after_retry.text_interaction_id == "text-style-2"
 
 
 def test_portrait_failure_retry_skips_completed_portraits(
@@ -326,6 +332,8 @@ def test_full_five_step_fake_flow_and_cursor_chains(api_client, api_context) -> 
 
     assert fake.generate_characters_calls[0].previous_interaction_id == "text-style-1"
     assert fake.generate_chapters_calls[0].previous_interaction_id == "text-characters-1"
+    assert fake.create_book_context_calls[0].uploaded_book.uri == "fake://books/1"
+    assert fake.generate_style_calls[0].previous_interaction_id == "text-book-context-1"
     assert fake.generate_portrait_calls[0].previous_interaction_id is None
     assert fake.generate_portrait_calls[1].previous_interaction_id == "image-portrait-1"
     assert fake.generate_illustration_calls[0].previous_interaction_id == "image-portrait-2"
