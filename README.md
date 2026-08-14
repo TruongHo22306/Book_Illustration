@@ -53,10 +53,10 @@ for the current local defaults:
 - `GEMINI_IMAGE_MODEL`
 
 Automated tests use deterministic fake generation or injected SDK stubs and do
-not call Gemini or consume API quota. At the Phase 2.7A checkpoint, the
-production backend uses real Gemini, the real text path has been manually
-live-verified, and the real image implementation exists with mocked SDK
-verification. Live real-image verification is intentionally pending Phase 2.7B.
+not call Gemini or consume API quota. At the Phase 2.7B checkpoint, the
+production backend uses real Gemini, and both the real text path and real image
+path have been manually live-verified. Detailed manual smoke results are in
+TESTING.md.
 
 ## Documentation
 

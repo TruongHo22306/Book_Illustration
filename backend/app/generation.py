@@ -35,6 +35,7 @@ class PromptListResult:
 class ImageResult:
     image_bytes: bytes
     interaction_id: str
+    mime_type: str = "image/png"
 
 
 @dataclass(frozen=True)

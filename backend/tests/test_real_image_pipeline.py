@@ -5,11 +5,13 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.fake_gemini import PNG_BYTES
 from app.generation import set_generation_client
 from app.models import Character, Project
 from app.pipeline import CurrentStep, PipelineProgress, PortraitState, StepState
 from app.real_gemini import RealGeminiClient
+
+
+JPEG_BYTES = b"\xff\xd8\xff\xe0test jpeg bytes"
 
 
 class StubInteractions:
@@ -37,7 +39,7 @@ def image_response(interaction_id: str) -> SimpleNamespace:
     return SimpleNamespace(
         id=interaction_id,
         output_image=SimpleNamespace(
-            data=base64.b64encode(PNG_BYTES).decode("ascii"),
+            data=base64.b64encode(JPEG_BYTES).decode("ascii"),
         ),
     )
 
@@ -142,6 +144,7 @@ def test_real_image_executor_chains_portraits_then_illustration_with_stub_sdk(
             PortraitState.COMPLETED.value,
         ]
         assert all(row.portrait_path for row in rows)
+        assert all(row.portrait_path.endswith(".jpg") for row in rows)
         assert all((api_context.storage_root / row.portrait_path).exists() for row in rows)
 
         project_row.pipeline_progress = PipelineProgress.CHAPTERS_GENERATED.value
@@ -172,6 +175,7 @@ def test_real_image_executor_chains_portraits_then_illustration_with_stub_sdk(
         assert project_row.image_interaction_id == "image-illustration-1"
         assert project_row.text_interaction_id == "text-chapters-1"
         assert project_row.illustration_path is not None
+        assert project_row.illustration_path.endswith(".jpg")
         assert (api_context.storage_root / project_row.illustration_path).exists()
 
 

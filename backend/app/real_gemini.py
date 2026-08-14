@@ -21,6 +21,8 @@ from app.generation import (
 DEFAULT_TEXT_MODEL = "gemini-3.6-flash"
 DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
 TEXT_MIME_TYPE = "text/plain"
+IMAGE_MIME_TYPE = "image/jpeg"
+JPEG_SIGNATURE = b"\xff\xd8\xff"
 JSON_RESPONSE_FORMAT = {
     "mime_type": "application/json",
     "schema": {
@@ -43,7 +45,7 @@ JSON_RESPONSE_FORMAT = {
 }
 IMAGE_RESPONSE_FORMAT = {
     "type": "image",
-    "mime_type": "image/png",
+    "mime_type": IMAGE_MIME_TYPE,
     "aspect_ratio": "1:1",
     "image_size": "1K",
 }
@@ -206,6 +208,7 @@ class RealGeminiClient:
         return ImageResult(
             image_bytes=_decoded_output_image(interaction),
             interaction_id=_response_interaction_id(interaction),
+            mime_type=IMAGE_MIME_TYPE,
         )
 
     def initialize_image_context(
@@ -234,6 +237,7 @@ class RealGeminiClient:
         return ImageResult(
             image_bytes=_decoded_output_image(interaction),
             interaction_id=_response_interaction_id(interaction),
+            mime_type=IMAGE_MIME_TYPE,
         )
 
     def prepare_chapter_illustration_context(
@@ -372,6 +376,8 @@ def _decoded_output_image(interaction: Any) -> bytes:
 
     if not image_bytes:
         raise RealGeminiGenerationError("Gemini returned empty image data")
+    if not image_bytes.startswith(JPEG_SIGNATURE):
+        raise RealGeminiGenerationError("Gemini returned invalid JPEG image data")
 
     return image_bytes
 

@@ -15,9 +15,7 @@ from app.generation import (
 from app.real_gemini import RealGeminiClient, RealGeminiGenerationError
 
 
-PNG_BYTES = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII="
-)
+JPEG_BYTES = b"\xff\xd8\xff\xe0test jpeg bytes"
 
 
 class StubFiles:
@@ -66,8 +64,8 @@ def image_response(interaction_id: str, image_data: str) -> SimpleNamespace:
     )
 
 
-def encoded_png() -> str:
-    return base64.b64encode(PNG_BYTES).decode("ascii")
+def encoded_jpeg() -> str:
+    return base64.b64encode(JPEG_BYTES).decode("ascii")
 
 
 @pytest.fixture(autouse=True)
@@ -249,7 +247,7 @@ def test_invalid_chapter_structured_output_is_rejected(output_text: str) -> None
 
 def test_real_portrait_uses_image_model_prompt_config_and_decodes_output() -> None:
     sdk = StubGoogleClient()
-    sdk.interactions.responses.append(image_response("image-portrait-1", encoded_png()))
+    sdk.interactions.responses.append(image_response("image-portrait-1", encoded_jpeg()))
     client = RealGeminiClient(
         client=sdk,
         text_model="test-text-model",
@@ -279,10 +277,11 @@ def test_real_portrait_uses_image_model_prompt_config_and_decodes_output() -> No
     assert "caption" in system_instruction
     assert "border" in system_instruction
     assert response_format["type"] == "image"
-    assert response_format["mime_type"] == "image/png"
+    assert response_format["mime_type"] == "image/jpeg"
     assert response_format["image_size"] == "1K"
     assert response_format["image_size"] not in {"2K", "4K"}
-    assert result.image_bytes == PNG_BYTES
+    assert result.image_bytes == JPEG_BYTES
+    assert result.mime_type == "image/jpeg"
     assert result.interaction_id == "image-portrait-1"
 
 
@@ -308,7 +307,7 @@ def test_image_context_seed_uses_image_model_style_and_shared_instructions() -> 
 
 def test_subsequent_portrait_forwards_previous_image_interaction() -> None:
     sdk = StubGoogleClient()
-    sdk.interactions.responses.append(image_response("image-portrait-2", encoded_png()))
+    sdk.interactions.responses.append(image_response("image-portrait-2", encoded_jpeg()))
     client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
 
     result = client.generate_portrait(
@@ -351,7 +350,7 @@ def test_chapter_transition_uses_previous_cursor_and_consistency_instruction() -
 
 def test_illustration_uses_chapter_style_previous_and_consistency_prompt() -> None:
     sdk = StubGoogleClient()
-    sdk.interactions.responses.append(image_response("image-illustration-1", encoded_png()))
+    sdk.interactions.responses.append(image_response("image-illustration-1", encoded_jpeg()))
     client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
 
     result = client.generate_illustration(
@@ -371,13 +370,16 @@ def test_illustration_uses_chapter_style_previous_and_consistency_prompt() -> No
     assert "storybook watercolor" in prompt
     assert "character" in prompt
     assert "consistency" in prompt
-    assert result.image_bytes == PNG_BYTES
+    assert call["response_format"]["mime_type"] == "image/jpeg"
+    assert call["response_format"]["image_size"] == "1K"
+    assert result.image_bytes == JPEG_BYTES
+    assert result.mime_type == "image/jpeg"
     assert result.interaction_id == "image-illustration-1"
 
 
 def test_illustration_without_prior_image_cursor_still_uses_style() -> None:
     sdk = StubGoogleClient()
-    sdk.interactions.responses.append(image_response("image-illustration-1", encoded_png()))
+    sdk.interactions.responses.append(image_response("image-illustration-1", encoded_jpeg()))
     client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
 
     client.generate_illustration(
@@ -398,9 +400,9 @@ def test_image_system_instruction_is_sent_on_each_image_interaction() -> None:
     sdk.interactions.responses.extend(
         [
             response("image-seed-1", "context ready"),
-            image_response("image-portrait-1", encoded_png()),
+            image_response("image-portrait-1", encoded_jpeg()),
             response("image-transition-1", "transition ready"),
-            image_response("image-illustration-1", encoded_png()),
+            image_response("image-illustration-1", encoded_jpeg()),
         ]
     )
     client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
@@ -426,7 +428,7 @@ def test_image_system_instruction_is_sent_on_each_image_interaction() -> None:
 def test_image_methods_never_call_fake_client() -> None:
     sdk = StubGoogleClient()
     fake = FakeGeminiClient()
-    sdk.interactions.responses.append(image_response("image-portrait-1", encoded_png()))
+    sdk.interactions.responses.append(image_response("image-portrait-1", encoded_jpeg()))
     client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
 
     client.generate_portrait("Mole", "portrait prompt", "style", None)
@@ -450,6 +452,20 @@ def test_invalid_image_data_is_rejected() -> None:
     client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
 
     with pytest.raises(RealGeminiGenerationError, match="image data"):
+        client.generate_portrait("Mole", "portrait prompt", "style", None)
+
+
+def test_decodable_non_jpeg_image_data_is_rejected() -> None:
+    sdk = StubGoogleClient()
+    sdk.interactions.responses.append(
+        image_response(
+            "image-invalid",
+            base64.b64encode(b"\x89PNG\r\n\x1a\nnot jpeg").decode("ascii"),
+        )
+    )
+    client = RealGeminiClient(client=sdk, text_model="test-text", image_model="test-image")
+
+    with pytest.raises(RealGeminiGenerationError, match="JPEG"):
         client.generate_portrait("Mole", "portrait prompt", "style", None)
 
 

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user, get_db
 from app.models import Character, Project, User
-from app.storage import read_storage_bytes
+from app.storage import media_type_for_storage_path, read_storage_bytes
 
 
 router = APIRouter(prefix="/api/projects", tags=["images"])
@@ -32,7 +32,7 @@ def get_character_portrait(
     if character is None or character.portrait_path is None:
         raise _not_found()
 
-    return _png_response(character.portrait_path)
+    return _image_response(character.portrait_path)
 
 
 @router.get("/{project_id}/illustration")
@@ -50,16 +50,17 @@ def get_project_illustration(
     if project is None or project.illustration_path is None:
         raise _not_found()
 
-    return _png_response(project.illustration_path)
+    return _image_response(project.illustration_path)
 
 
-def _png_response(relative_path: str) -> Response:
+def _image_response(relative_path: str) -> Response:
     try:
         image_bytes = read_storage_bytes(relative_path)
+        media_type = media_type_for_storage_path(relative_path)
     except (FileNotFoundError, ValueError) as exc:
         raise _not_found() from exc
 
-    return Response(content=image_bytes, media_type="image/png")
+    return Response(content=image_bytes, media_type=media_type)
 
 
 def _not_found() -> HTTPException:

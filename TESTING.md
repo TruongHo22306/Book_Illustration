@@ -91,9 +91,9 @@ fake generation or injected Google SDK stubs instead.
 - Backend: real image adapter tests use an injected Google SDK stub to verify
   configured image model selection, image style seed construction,
   portrait/illustration prompt construction, chapter-transition construction,
-  per-call image system instructions, supported 1K image response format,
-  output-image base64 decoding, missing/invalid image rejection, and no
-  application retry wrapper.
+  per-call image system instructions, context-only seed/transition requests,
+  supported 1K JPEG image response format, output-image base64 decoding,
+  missing/invalid image rejection, and no application retry wrapper.
 - Backend: mocked real-image executor integration verifies the
   notebook-faithful image sequence: image style seed -> portrait 1 ->
   portrait 2 -> chapter transition -> illustration.
@@ -101,10 +101,15 @@ fake generation or injected Google SDK stubs instead.
   persistence, text/image cursor separation, zero-character portrait seeding,
   seed persistence across portrait failure, explicit portrait retry without
   reseeding, and no automatic retry loop.
+- Backend: controlled manual image smoke script safety is covered: dry run
+  creates no client/request, `--live` fails before a client request when
+  `GEMINI_API_KEY` is missing, and injected-client live mode follows seed ->
+  portrait -> chapter transition -> illustration order.
 - Backend: authenticated image-serving endpoints require signed-cookie auth,
-  enforce project/user ownership and character membership, return `image/png`
-  bytes for available portraits/illustrations, and return 404 for unavailable
-  or cross-user images without exposing internal paths.
+  enforce project/user ownership and character membership, return stored image
+  bytes with the correct media type for available portraits/illustrations, and
+  return 404 for unavailable or cross-user images without exposing internal
+  paths.
 - Backend: STYLE retry preserves uploaded file references and the committed
   book-context cursor after style generation fails.
 - Frontend: `App` renders "Book Illustration Studio".
@@ -122,7 +127,7 @@ python scripts/test.py
 
 Result:
 
-- Backend: 105 passed.
+- Backend: 110 passed.
 - Frontend: 1 test file passed, 1 test passed.
 - Overall command exit code: 0.
 
@@ -148,6 +153,46 @@ Result:
 
 ## Manual real Gemini image smoke
 
-Phase 2.7A did not run a live Gemini image-generation smoke. The real image
-path is implemented and tested against mocked SDK contracts only. Live real
-image verification remains pending for Phase 2.7B.
+### First controlled attempt
+
+- Attempted once with `python scripts/smoke_gemini_image.py --live`.
+- Real API reached successfully.
+- Failed on a real API contract mismatch during the first generated-image
+  request.
+- The API rejected `response_format.mime_type = image/png` and reported
+  `image/jpeg` as the supported output MIME type.
+- The smoke stopped immediately.
+- No automatic retry occurred.
+- No model fallback occurred.
+- No successful generated image was produced.
+- Mocked contract tests and production image MIME handling were corrected before
+  another live call was approved.
+
+### Second controlled attempt
+
+Command:
+
+```bash
+python scripts/smoke_gemini_image.py --live
+```
+
+Model:
+
+`gemini-3.1-flash-lite-image`
+
+Verified image interaction sequence:
+
+image style seed -> portrait -> chapter transition -> illustration
+
+Results:
+
+- 4 real Gemini image-model interactions succeeded.
+- 2 real generated JPEG outputs succeeded.
+- Portrait JPEG written successfully to `storage/smoke/portrait.jpg`.
+- Illustration JPEG written successfully to
+  `storage/smoke/illustration.jpg`.
+- Interaction chaining succeeded: None -> I0 -> I1 -> I2 -> I3.
+- Manual visual inspection showed consistent character identity and art style
+  between the portrait and chapter illustration.
+- No automatic retry occurred.
+- No model fallback occurred.

@@ -6,6 +6,15 @@ from uuid import uuid4
 
 
 DEFAULT_STORAGE_ROOT = "./storage"
+IMAGE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+}
+IMAGE_MEDIA_TYPES_BY_SUFFIX = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+}
 
 
 def get_storage_root() -> Path:
@@ -52,15 +61,31 @@ def delete_book_text(relative_path: str) -> None:
         return
 
 
-def write_generated_image(project_id: int, category: str, image_bytes: bytes) -> str:
+def write_generated_image(
+    project_id: int,
+    category: str,
+    image_bytes: bytes,
+    mime_type: str = "image/png",
+) -> str:
     if category not in {"portraits", "illustrations"}:
         raise ValueError("Invalid image category")
+    extension = IMAGE_EXTENSIONS.get(mime_type)
+    if extension is None:
+        raise ValueError("Invalid image MIME type")
 
-    relative_path = Path("images") / str(project_id) / category / f"{uuid4()}.png"
+    relative_path = Path("images") / str(project_id) / category / f"{uuid4()}{extension}"
     target = _resolve_relative_path(relative_path.as_posix())
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(image_bytes)
     return relative_path.as_posix()
+
+
+def media_type_for_storage_path(relative_path: str) -> str:
+    suffix = Path(relative_path).suffix.lower()
+    media_type = IMAGE_MEDIA_TYPES_BY_SUFFIX.get(suffix)
+    if media_type is None:
+        raise ValueError("Invalid image file type")
+    return media_type
 
 
 def delete_generated_file(relative_path: str | None) -> None:

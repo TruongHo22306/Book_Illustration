@@ -191,6 +191,7 @@ def _execute_portraits(
                 project_id=project.id,
                 category="portraits",
                 image_bytes=result.image_bytes,
+                mime_type=result.mime_type,
             )
             character.portrait_status = PortraitState.COMPLETED.value
             character.portrait_path = portrait_path
@@ -273,6 +274,7 @@ def _execute_illustrations(
         project_id=project.id,
         category="illustrations",
         image_bytes=result.image_bytes,
+        mime_type=result.mime_type,
     )
     project.illustration_path = illustration_path
     project.image_interaction_id = result.interaction_id

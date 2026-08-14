@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from app.fake_gemini import PNG_BYTES
 from app.models import Character, Project
 from app.pipeline import PortraitState
 from app.storage import write_generated_image
+
+
+JPEG_BYTES = b"\xff\xd8\xff\xe0test jpeg bytes"
 
 
 def sign_in(client: TestClient, name: str = "Reader", email: str = "reader@example.com"):
@@ -39,12 +41,14 @@ def seed_completed_images(api_context, project_id: int) -> int:
         character.portrait_path = write_generated_image(
             project_id=project_id,
             category="portraits",
-            image_bytes=PNG_BYTES,
+            image_bytes=JPEG_BYTES,
+            mime_type="image/jpeg",
         )
         project.illustration_path = write_generated_image(
             project_id=project_id,
             category="illustrations",
-            image_bytes=PNG_BYTES,
+            image_bytes=JPEG_BYTES,
+            mime_type="image/jpeg",
         )
         character_id = character.id
         session.commit()
@@ -82,11 +86,11 @@ def test_owner_can_fetch_portrait_and_illustration_bytes(api_client, api_context
     illustration = api_client.get(f"/api/projects/{project_id}/illustration")
 
     assert portrait.status_code == 200
-    assert portrait.content == PNG_BYTES
-    assert portrait.headers["content-type"].startswith("image/png")
+    assert portrait.content == JPEG_BYTES
+    assert portrait.headers["content-type"].startswith("image/jpeg")
     assert illustration.status_code == 200
-    assert illustration.content == PNG_BYTES
-    assert illustration.headers["content-type"].startswith("image/png")
+    assert illustration.content == JPEG_BYTES
+    assert illustration.headers["content-type"].startswith("image/jpeg")
 
 
 def test_unavailable_images_return_404(api_client, api_context) -> None:
