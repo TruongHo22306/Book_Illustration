@@ -42,6 +42,22 @@ deterministic fake implementation instead.
 - Backend: local storage rejects path traversal reads.
 - Backend: project creation removes a newly-written book file if the database
   commit fails.
+- Backend: pipeline control enforces strict step ordering and prevents future
+  or completed-step claims.
+- Backend: pipeline control atomically claims the current step with a
+  conditional SQLite `UPDATE`.
+- Backend: duplicate step claims conflict and preserve the original
+  `step_started_at`.
+- Backend: failed and stranded current steps can be explicitly retried through
+  the same claim primitive.
+- Backend: success progression follows the exact STYLE -> CHARACTERS ->
+  PORTRAITS -> CHAPTERS -> ILLUSTRATIONS transition table and ends at DONE with
+  `current_step = NULL`.
+- Backend: invalid success and failure transitions are rejected.
+- Backend: pipeline claims are ownership-aware and report another user's
+  project as not found.
+- Backend: real file-backed SQLite concurrency allows exactly one winner across
+  two simultaneous independent-session claim attempts.
 - Frontend: `App` renders "Book Illustration Studio".
 
 This document will be updated with real test results as implementation
@@ -57,6 +73,6 @@ python scripts/test.py
 
 Result:
 
-- Backend: 37 passed.
+- Backend: 62 passed.
 - Frontend: 1 test file passed, 1 test passed.
 - Overall command exit code: 0.
