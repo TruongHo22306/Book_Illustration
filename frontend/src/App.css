@@ -579,7 +579,32 @@ textarea:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.project-card-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.detail-created-date {
+  display: block;
+  margin-top: var(--space-2);
+}
+
+.detail-created-date,
+.project-date {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.project-date {
+  overflow-wrap: anywhere;
+}
+
 .project-meta {
+  flex: 0 0 auto;
   width: fit-content;
   border-radius: 999px;
   padding: 0.22rem 0.55rem;
@@ -587,6 +612,29 @@ textarea:focus-visible {
   color: #31535a;
   font-size: 0.78rem;
   font-weight: 800;
+}
+
+.project-progress-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.22rem;
+  min-height: 0.42rem;
+  margin-top: var(--space-2);
+}
+
+.project-progress-segment {
+  min-height: 0.42rem;
+  border-radius: 999px;
+  background: rgb(205 187 159 / 42%);
+}
+
+.project-progress-segment[data-complete="true"] {
+  background: linear-gradient(90deg, var(--studio-green), var(--accent));
+}
+
+.project-progress-segment[data-current="true"] {
+  background: linear-gradient(90deg, var(--studio-yellow), var(--studio-coral));
+  box-shadow: 0 0 0 3px rgb(248 201 69 / 16%);
 }
 
 .project-meta,

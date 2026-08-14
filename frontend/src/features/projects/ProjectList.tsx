@@ -1,4 +1,5 @@
 import type { ProjectListItem } from "../../api/types";
+import { formatProjectDate } from "./projectDates";
 
 interface ProjectListProps {
   projects: ProjectListItem[];
@@ -40,15 +41,58 @@ export function ProjectList({
                 onClick={() => onSelect(project.id)}
               >
                 <span className="project-title">{project.title}</span>
-                <span className="project-meta">
-                  {formatProjectStatus(project)}
+                <span className="project-card-meta-row">
+                  <span className="project-date">
+                    {formatProjectDate(project.created_at)}
+                  </span>
+                  <span className="project-meta">
+                    {formatProjectStatus(project)}
+                  </span>
                 </span>
+                <ProjectProgressStrip project={project} />
               </button>
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+const STEP_COUNT_BY_PROGRESS: Record<ProjectListItem["pipeline_progress"], number> = {
+  CREATED: 0,
+  STYLE_SET: 1,
+  CHARACTERS_GENERATED: 2,
+  PORTRAITS_GENERATED: 3,
+  CHAPTERS_GENERATED: 4,
+  DONE: 5
+};
+
+const STEP_ORDER: Array<NonNullable<ProjectListItem["current_step"]>> = [
+  "STYLE",
+  "CHARACTERS",
+  "PORTRAITS",
+  "CHAPTERS",
+  "ILLUSTRATIONS"
+];
+
+function ProjectProgressStrip({ project }: { project: ProjectListItem }) {
+  const completedSteps = STEP_COUNT_BY_PROGRESS[project.pipeline_progress];
+
+  return (
+    <span
+      className="project-progress-strip"
+      aria-label={`Five-step progress: ${completedSteps} of 5 complete`}
+    >
+      {STEP_ORDER.map((step, index) => (
+        <span
+          key={step}
+          className="project-progress-segment"
+          data-complete={index < completedSteps}
+          data-current={project.current_step === step}
+        />
+      ))}
+    </span>
   );
 }
 

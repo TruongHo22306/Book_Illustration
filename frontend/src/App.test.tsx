@@ -173,9 +173,19 @@ test("selects a project, loads detail, and updates the query string", async () =
 
   render(<App />);
 
-  fireEvent.click(await screen.findByRole("button", { name: /Wind in the Willows/ }));
+  const projectButton = await screen.findByRole("button", {
+    name: /Wind in the Willows/
+  });
+  expect(within(projectButton).getByText("Aug 14, 2026")).toBeVisible();
+  const progressStrip = within(projectButton).getByLabelText(
+    "Five-step progress: 0 of 5 complete"
+  );
+  expect(progressStrip.children).toHaveLength(5);
+
+  fireEvent.click(projectButton);
 
   await expectBookTextVisible();
+  expect(screen.getByText("Created Aug 14, 2026")).toBeVisible();
   expect(window.location.search).toBe("?project=42");
   expect(fetchMock).toHaveBeenCalledWith(
     "/api/projects/42",

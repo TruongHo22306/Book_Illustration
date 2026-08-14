@@ -70,6 +70,10 @@ I reject both simplifications
 
 **Files API:** The reference notebook makes the book upload by means of `client.files.upload` and then uses the generated file URI in the first interaction. For further text steps, this interaction will be reused with `previous_interaction_id` instead of sending the whole book anew
 
+**Model choice:** the production configuration uses `gemini-3.6-flash` for the text pipeline and `gemini-3.1-flash-lite-image` for image generation.
+Both model IDs remain environment-configurable through `GEMINI_TEXT_MODEL` and
+`GEMINI_IMAGE_MODEL`.
+
 **Background execution:** Calls for generating images may take up to 30 and more seconds. Synchronous calls from HTTP request will freeze the request for such long period of time, making the refresh/polling approach of the frontend fragile. Background execution (atomically claim -> mark RUNNING -> return HTTP 202 -> work background ->
 frontend polls) will allow to deal with long image calls successfully, track progress for each portrait, refresh the browser while generation goes on and deal with STRANDED state in case of backend crash.
 

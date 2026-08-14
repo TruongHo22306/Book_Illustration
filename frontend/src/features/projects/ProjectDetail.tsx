@@ -15,6 +15,7 @@ import {
   humanizeState
 } from "../pipeline/pipelineDisplay";
 import { useProjectPolling } from "../pipeline/useProjectPolling";
+import { formatProjectDate } from "./projectDates";
 
 interface ProjectDetailProps {
   project: ProjectDetailType | null;
@@ -151,6 +152,9 @@ export function ProjectDetail({
         <div>
           <p className="eyebrow">Project</p>
           <h2 id="project-detail-title">{project.title}</h2>
+          <time className="detail-created-date" dateTime={project.created_at}>
+            Created {formatProjectDate(project.created_at)}
+          </time>
         </div>
         {loading && <span className="subtle-status">Refreshing</span>}
       </div>
