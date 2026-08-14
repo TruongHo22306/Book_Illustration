@@ -158,7 +158,11 @@ export function ProjectCreateForm({ onCreate }: ProjectCreateFormProps) {
           </label>
         )}
 
-        {error && <p className="error-message">{error}</p>}
+        {error && (
+          <p className="error-message" role="alert">
+            {error}
+          </p>
+        )}
 
         <button className="primary-button" type="submit" disabled={submitting}>
           {submitting ? "Creating..." : "Create project"}

@@ -34,7 +34,9 @@ export function Stepper({ project }: StepperProps) {
         return (
           <li
             key={item.step}
-            className={`stepper-item stepper-item-${state}`}
+            className={`stepper-item stepper-item-${state}${
+              isCurrent ? ` stepper-item-${project.step_state.toLowerCase()}` : ""
+            }`}
             aria-current={isCurrent ? "step" : undefined}
           >
             <span className="stepper-marker">{index + 1}</span>

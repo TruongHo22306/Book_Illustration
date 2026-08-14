@@ -547,6 +547,8 @@ test("renders portrait image, status, and error from public fields", async () =>
 
   const portrait = (await screen.findByRole("img", { name: "Ada portrait" })) as HTMLImageElement;
   expect(portrait.getAttribute("src")).toBe("/api/projects/42/characters/10/portrait");
+  fireEvent.error(portrait);
+  expect(screen.getByText("Portrait image could not be displayed.")).toBeVisible();
   const portraitsSection = screen.getByRole("region", { name: "Portraits" });
   expect(within(portraitsSection).getByText("Failed")).toBeVisible();
   expect(within(portraitsSection).getByText("Portrait failed")).toBeVisible();
@@ -580,6 +582,8 @@ test("renders the final illustration endpoint when available", async () => {
     name: "Chapter illustration for Riverbank Morning"
   })) as HTMLImageElement;
   expect(illustration.getAttribute("src")).toBe("/api/projects/42/illustration");
+  fireEvent.error(illustration);
+  expect(screen.getByText("Illustration image could not be displayed.")).toBeVisible();
 });
 
 test("renders DONE as completion with no pipeline action", async () => {
@@ -706,6 +710,12 @@ function postedProjectFormData(fetchMock: FetchMock): FormData {
 }
 
 async function expectBookTextVisible() {
+  const summary = await screen.findByText("View original book");
+  const details = summary.closest("details");
+  if (details && !details.open) {
+    fireEvent.click(summary);
+  }
+
   await waitFor(() => {
     expect(
       screen.getByText((_content, element) => {

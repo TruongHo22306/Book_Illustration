@@ -128,8 +128,79 @@ python scripts/test.py
 Result:
 
 - Backend: 110 passed.
-- Frontend: 1 test file passed, 1 test passed.
+- Frontend: 1 test file passed, 24 tests passed.
 - Overall command exit code: 0.
+
+## Phase 2.8C frontend and fake-stack verification
+
+Frontend automated tests cover the Phase 2.8 user-visible workflow states:
+
+- unauthenticated identity, empty projects, pasted-text project creation, file
+  project creation, query-string project resume, and sign out
+- exactly five visible pipeline steps and no internal Gemini step labels
+- one current pipeline action for IDLE states
+- duplicate-click protection for step POSTs
+- RUNNING polling through project-detail GET requests only
+- polling makes zero run-step POST requests and stops when RUNNING ends
+- refresh while RUNNING starts GET-only polling and does not regenerate
+- no automatic next-step generation after a completed poll result
+- FAILED same-step retry and STRANDED same-step recovery require explicit user
+  action
+- completed stages remain visible and cannot be rerun from the UI
+- optional STYLE guidance request body, including blank guidance as null
+- character, portrait, chapter, final illustration, image fallback, and DONE
+  rendering
+
+Full-stack fake configuration was verified with:
+
+```bash
+GENERATION_BACKEND=fake
+python scripts/start.py
+```
+
+The fake UAT start used a temporary SQLite database and temporary storage under
+the OS temp directory, outside repository runtime data. The real FastAPI backend
+responded at `GET /api/health`, and the real Vite/React frontend served
+successfully. No `GEMINI_API_KEY` was required.
+
+Manual browser UAT was executed by the user with a generic local test identity
+using the real React frontend, real FastAPI backend, real SQLite/local
+persistence, and `GENERATION_BACKEND=fake` / `FakeGeminiClient`.
+
+Manual UAT result:
+
+- Identity: PASS.
+- Create project: PASS.
+- Exactly five visible steps: PASS.
+- Style: PASS.
+- Characters: PASS.
+- Portraits: PASS.
+- Chapters: PASS.
+- Illustrations: PASS.
+- DONE: PASS.
+- Refresh/resume: PASS.
+- No generation POST after refresh: PASS.
+- Sign out: PASS.
+- Sign back in using the same email: PASS.
+- Project persistence: PASS.
+- Reopen completed project: PASS.
+- No generation POST when reopening completed project: PASS.
+
+Observed behavior:
+
+- Style completion exposed Characters as the next current step but did not
+  start Characters automatically.
+- Every pipeline step required an explicit user click.
+- Refreshing the DONE project showed GET-only project/session requests and no
+  `/steps/.../run` POST.
+- Signing back in with the same email restored existing projects.
+- Reopening the completed project restored DONE state and generated results
+  without regeneration.
+- Exactly five visible steps remained: Style, Characters, Portraits, Chapters,
+  Illustrations.
+- No sixth completion step or internal Gemini step appeared.
+
+Real Gemini calls during Phase 2.8C: 0.
 
 ## Manual real Gemini text smoke
 

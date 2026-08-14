@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import type { CharacterRead, ProjectDetail } from "../../api/types";
 import { portraitStatusLabel } from "./pipelineDisplay";
 
@@ -60,17 +62,26 @@ function PortraitCard({
   character: CharacterRead;
   projectId: number;
 }) {
+  const portraitSrc = `/api/projects/${projectId}/characters/${character.id}/portrait`;
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [portraitSrc, character.portrait_available]);
+
   return (
     <article className="portrait-card">
       <div className="image-frame">
-        {character.portrait_available ? (
+        {character.portrait_available && !imageFailed ? (
           <img
-            src={`/api/projects/${projectId}/characters/${character.id}/portrait`}
+            src={portraitSrc}
             alt={`${character.name} portrait`}
-            onError={(event) => {
-              event.currentTarget.dataset.failed = "true";
-            }}
+            onError={() => setImageFailed(true)}
           />
+        ) : character.portrait_available ? (
+          <span className="image-fallback" role="status">
+            Portrait image could not be displayed.
+          </span>
         ) : (
           <span>No portrait yet</span>
         )}

@@ -52,6 +52,21 @@ for the current local defaults:
 - `GEMINI_TEXT_MODEL`
 - `GEMINI_IMAGE_MODEL`
 
+For local development without Gemini API calls, run with fake generation:
+
+```bash
+GENERATION_BACKEND=fake python scripts/start.py
+```
+
+On PowerShell:
+
+```powershell
+$env:GENERATION_BACKEND = "fake"
+python scripts/start.py
+```
+
+`GEMINI_API_KEY` is not required when `GENERATION_BACKEND=fake`.
+
 Automated tests use deterministic fake generation or injected SDK stubs and do
 not call Gemini or consume API quota. At the Phase 2.7B checkpoint, the
 production backend uses real Gemini, and both the real text path and real image

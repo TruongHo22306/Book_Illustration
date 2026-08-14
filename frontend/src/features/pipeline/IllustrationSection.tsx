@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import type { ProjectDetail } from "../../api/types";
 
 interface IllustrationSectionProps {
@@ -5,6 +7,13 @@ interface IllustrationSectionProps {
 }
 
 export function IllustrationSection({ project }: IllustrationSectionProps) {
+  const illustrationSrc = `/api/projects/${project.id}/illustration`;
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [illustrationSrc, project.illustration_available]);
+
   return (
     <section className="pipeline-section" aria-labelledby="illustration-section-title">
       <div className="section-heading">
@@ -16,10 +25,17 @@ export function IllustrationSection({ project }: IllustrationSectionProps) {
 
       {project.illustration_available ? (
         <figure className="illustration-frame">
-          <img
-            src={`/api/projects/${project.id}/illustration`}
-            alt={`Chapter illustration for ${project.chapter_name ?? project.title}`}
-          />
+          {imageFailed ? (
+            <div className="illustration-fallback" role="status">
+              Illustration image could not be displayed.
+            </div>
+          ) : (
+            <img
+              src={illustrationSrc}
+              alt={`Chapter illustration for ${project.chapter_name ?? project.title}`}
+              onError={() => setImageFailed(true)}
+            />
+          )}
           <figcaption>
             {project.chapter_name ?? "Final chapter illustration"}
           </figcaption>

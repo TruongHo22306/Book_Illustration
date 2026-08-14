@@ -193,8 +193,8 @@ export function ProjectDetail({
         <IllustrationSection project={project} />
       </div>
 
-      <details className="book-text-section" open>
-        <summary id="book-text-title">Original Book Text</summary>
+      <details className="book-text-section">
+        <summary id="book-text-title">View original book</summary>
         <pre className="book-text" aria-labelledby="book-text-title">{project.book_text}</pre>
       </details>
     </article>

@@ -82,7 +82,11 @@ export function IdentityForm({ onContinue }: IdentityFormProps) {
           />
         </label>
 
-        {error && <p className="error-message">{error}</p>}
+        {error && (
+          <p className="error-message" role="alert">
+            {error}
+          </p>
+        )}
 
         <button className="primary-button" type="submit" disabled={submitting}>
           {submitting ? "Continuing..." : "Continue"}
