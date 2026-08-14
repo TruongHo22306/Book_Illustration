@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user, get_db
 from app.models import Project, User
-from app.schemas import ProjectDetailRead, ProjectListItem, ProjectListRead, ProjectRead
+from app.schemas import CharacterRead, ProjectDetailRead, ProjectListItem, ProjectListRead, ProjectRead
 from app.storage import delete_book_text, read_book_text, write_book_text
 
 
@@ -84,6 +84,18 @@ def serialize_project_detail(project: Project) -> ProjectDetailRead:
         chapter_name=project.chapter_name,
         chapter_prompt=project.chapter_prompt,
         illustration_available=project.illustration_path is not None,
+        characters=[
+            CharacterRead(
+                id=character.id,
+                position=character.position,
+                name=character.name,
+                image_prompt=character.image_prompt,
+                portrait_status=character.portrait_status,
+                portrait_available=character.portrait_path is not None,
+                portrait_error=character.portrait_error,
+            )
+            for character in sorted(project.characters, key=lambda item: item.position)
+        ],
     )
 
 

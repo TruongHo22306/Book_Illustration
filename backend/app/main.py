@@ -10,6 +10,7 @@ from app.database import SessionLocal, init_db
 from app.recovery import recover_stranded_projects
 from app.routers.projects import router as projects_router
 from app.routers.session import router as session_router
+from app.routers.steps import router as steps_router
 
 
 SESSION_SECRET = os.getenv("SESSION_SECRET") or "local-development-session-secret"
@@ -46,6 +47,7 @@ app.add_middleware(
 
 app.include_router(session_router)
 app.include_router(projects_router)
+app.include_router(steps_router)
 
 
 @app.get("/api/health")

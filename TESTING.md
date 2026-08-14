@@ -58,6 +58,24 @@ deterministic fake implementation instead.
   project as not found.
 - Backend: real file-backed SQLite concurrency allows exactly one winner across
   two simultaneous independent-session claim attempts.
+- Backend: authenticated HTTP step actions claim the current pipeline step,
+  return 202 for accepted work, and map not-found/conflict cases to 404/409.
+- Backend: deterministic `FakeGeminiClient` integration executes all five
+  steps without external Gemini calls.
+- Backend: running a step does not automatically chain into the next step.
+- Backend: STYLE uploads the stored book only when STYLE is explicitly run and
+  reuses the persisted upload reference on retry.
+- Backend: generated character output is capped server-side to 2 persisted
+  rows.
+- Backend: generated chapter output is capped server-side to one flattened
+  project chapter.
+- Backend: portrait execution persists per-character progress, preserves
+  completed portraits across failure, and retries only unfinished portraits.
+- Backend: text and image interaction cursors remain separate across the fake
+  full pipeline.
+- Backend: a failed fake generation attempt is not automatically retried.
+- Backend: the full fake five-step flow reaches DONE with completed portraits,
+  one chapter, and illustration availability.
 - Frontend: `App` renders "Book Illustration Studio".
 
 This document will be updated with real test results as implementation
@@ -73,6 +91,6 @@ python scripts/test.py
 
 Result:
 
-- Backend: 62 passed.
+- Backend: 68 passed.
 - Frontend: 1 test file passed, 1 test passed.
 - Overall command exit code: 0.

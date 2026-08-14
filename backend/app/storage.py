@@ -42,3 +42,24 @@ def delete_book_text(relative_path: str) -> None:
         _resolve_relative_path(relative_path).unlink(missing_ok=True)
     except ValueError:
         return
+
+
+def write_generated_image(project_id: int, category: str, image_bytes: bytes) -> str:
+    if category not in {"portraits", "illustrations"}:
+        raise ValueError("Invalid image category")
+
+    relative_path = Path("images") / str(project_id) / category / f"{uuid4()}.png"
+    target = _resolve_relative_path(relative_path.as_posix())
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(image_bytes)
+    return relative_path.as_posix()
+
+
+def delete_generated_file(relative_path: str | None) -> None:
+    if not relative_path:
+        return
+
+    try:
+        _resolve_relative_path(relative_path).unlink(missing_ok=True)
+    except ValueError:
+        return
