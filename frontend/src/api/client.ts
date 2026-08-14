@@ -2,6 +2,9 @@ import type {
   CreateProjectInput,
   ProjectDetailResponse,
   ProjectListResponse,
+  PipelineStep,
+  RunStepInput,
+  RunStepResponse,
   SessionResponse
 } from "./types";
 
@@ -59,6 +62,23 @@ export async function createProject(
 
 export async function getProject(projectId: number): Promise<ProjectDetailResponse> {
   return requestJson<ProjectDetailResponse>(`/api/projects/${projectId}`);
+}
+
+export async function runProjectStep(
+  projectId: number,
+  step: PipelineStep,
+  input?: RunStepInput
+): Promise<RunStepResponse> {
+  const requestInit: RequestInit = { method: "POST" };
+  if (step === "STYLE" && input !== undefined) {
+    requestInit.headers = { "Content-Type": "application/json" };
+    requestInit.body = JSON.stringify({ style: input.style ?? null });
+  }
+
+  return requestJson<RunStepResponse>(
+    `/api/projects/${projectId}/steps/${step}/run`,
+    requestInit
+  );
 }
 
 async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {

@@ -72,6 +72,10 @@ export interface RunStepResponse {
   status: "accepted";
 }
 
+export interface RunStepInput {
+  style?: string | null;
+}
+
 export type CreateProjectInput =
   | { title: string; mode: "text"; bookText: string }
   | { title: string; mode: "file"; bookFile: File };

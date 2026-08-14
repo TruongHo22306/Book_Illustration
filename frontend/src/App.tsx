@@ -95,6 +95,22 @@ export default function App() {
     writeProjectIdToUrl(null, "replace");
   }, []);
 
+  const handleProjectUpdated = useCallback((project: ProjectDetail) => {
+    setProjectDetail(project);
+    setProjects((currentProjects) =>
+      currentProjects.map((currentProject) =>
+        currentProject.id === project.id ? projectListItemFromDetail(project) : currentProject
+      )
+    );
+  }, []);
+
+  const handleProjectUnavailable = useCallback((message: string) => {
+    setSelectedProjectId(null);
+    setProjectDetail(null);
+    setDetailError(message);
+    writeProjectIdToUrl(null, "replace");
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -156,6 +172,10 @@ export default function App() {
         if (cancelled) {
           return;
         }
+        if (error instanceof ApiError && error.status === 404) {
+          handleProjectUnavailable("Project is no longer available.");
+          return;
+        }
         const message = handleApiError(error, "Could not load project detail.");
         setProjectDetail(null);
         setDetailError(message);
@@ -169,7 +189,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [handleApiError, selectedProjectId, user]);
+  }, [handleApiError, handleProjectUnavailable, selectedProjectId, user]);
 
   useEffect(() => {
     if (!user) {
@@ -220,12 +240,14 @@ export default function App() {
   async function handleCreateProject(input: CreateProjectInput) {
     const created = await createProject(input);
     await loadProjects();
-    setProjectDetail(created.project);
     selectProject(created.project.id, "push");
+    setProjectDetail(created.project);
   }
 
   function selectProject(projectId: number, mode: "push" | "replace" = "push") {
     setSelectedProjectId(projectId);
+    setProjectDetail(null);
+    setDetailError(null);
     writeProjectIdToUrl(projectId, mode);
   }
 
@@ -284,10 +306,25 @@ export default function App() {
           project={projectDetail}
           loading={detailLoading}
           error={detailError}
+          onProjectUpdated={handleProjectUpdated}
+          onUnauthorized={resetAuthenticatedState}
+          onProjectUnavailable={handleProjectUnavailable}
         />
       </main>
     </div>
   );
+}
+
+function projectListItemFromDetail(project: ProjectDetail): ProjectListItem {
+  return {
+    id: project.id,
+    title: project.title,
+    pipeline_progress: project.pipeline_progress,
+    current_step: project.current_step,
+    step_state: project.step_state,
+    created_at: project.created_at,
+    updated_at: project.updated_at
+  };
 }
 
 function readProjectIdFromUrl(): number | null {

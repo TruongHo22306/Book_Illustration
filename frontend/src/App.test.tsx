@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import App from "./App";
 import type { ProjectDetail, ProjectListItem, User } from "./api/types";
+import { PROJECT_POLL_INTERVAL_MS } from "./features/pipeline/useProjectPolling";
 
 type FetchMock = ReturnType<
   typeof vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>
@@ -45,6 +46,7 @@ const baseProjectDetail: ProjectDetail = {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
@@ -218,15 +220,7 @@ test("signs out, clears selected project state, and removes the project query", 
 });
 
 test("renders exactly the five public pipeline steps and no internal Gemini steps", async () => {
-  const fetchMock = installFetchMock();
-  fetchMock
-    .mockResolvedValueOnce(jsonResponse({ user }))
-    .mockResolvedValueOnce(jsonResponse({ projects: [baseProject] }))
-    .mockResolvedValueOnce(jsonResponse({ project: baseProjectDetail }));
-
-  render(<App />);
-
-  fireEvent.click(await screen.findByRole("button", { name: /Wind in the Willows/ }));
+  renderSelectedProject(baseProjectDetail);
 
   const stepList = await screen.findByRole("list", { name: "Pipeline steps" });
   const listItems = within(stepList).getAllByRole("listitem");
@@ -237,6 +231,371 @@ test("renders exactly the five public pipeline steps and no internal Gemini step
   expect(screen.queryByText(/Book Context/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/Image Context/i)).not.toBeInTheDocument();
   expect(screen.queryByText(/Chapter Transition/i)).not.toBeInTheDocument();
+});
+
+test("shows only the current IDLE pipeline action", async () => {
+  renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "STYLE_SET",
+      current_step: "CHARACTERS",
+      art_style: "Soft watercolor"
+    })
+  );
+
+  expect(await screen.findByRole("button", { name: "Generate characters" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Generate portraits" })).not.toBeInTheDocument();
+  expect(pipelineActionButtons()).toHaveLength(1);
+});
+
+test("posts the current step only once during duplicate clicks", async () => {
+  const fetchMock = renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "STYLE_SET",
+      current_step: "CHARACTERS",
+      art_style: "Soft watercolor"
+    })
+  );
+  await screen.findByRole("button", { name: "Generate characters" });
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse({ project_id: 42, step: "CHARACTERS", status: "accepted" }, 202))
+    .mockResolvedValueOnce(
+      jsonResponse({
+        project: projectDetail({
+          pipeline_progress: "STYLE_SET",
+          current_step: "CHARACTERS",
+          step_state: "RUNNING",
+          art_style: "Soft watercolor"
+        })
+      })
+    );
+
+  const button = screen.getByRole("button", { name: "Generate characters" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+
+  await screen.findByText("Generating characters...");
+  expect(runStepPostCalls(fetchMock, "CHARACTERS")).toHaveLength(1);
+});
+
+test("does not automatically advance after polling completes a step", async () => {
+  const fetchMock = renderSelectedProject(
+    projectDetail({
+      step_state: "RUNNING"
+    })
+  );
+  expect(await screen.findByText("Generating style...")).toBeVisible();
+
+  fetchMock.mockResolvedValueOnce(
+    jsonResponse({
+      project: projectDetail({
+        pipeline_progress: "STYLE_SET",
+        current_step: "CHARACTERS",
+        step_state: "IDLE",
+        art_style: "Soft watercolor"
+      })
+    })
+  );
+
+  await delay(PROJECT_POLL_INTERVAL_MS + 150);
+
+  expect(await screen.findByRole("button", { name: "Generate characters" })).toBeVisible();
+  expect(runStepPostCalls(fetchMock, "CHARACTERS")).toHaveLength(0);
+});
+
+test("polls project detail while RUNNING and never posts from polling", async () => {
+  const fetchMock = renderSelectedProject(
+    projectDetail({
+      current_step: "PORTRAITS",
+      pipeline_progress: "CHARACTERS_GENERATED",
+      step_state: "RUNNING",
+      art_style: "Soft watercolor",
+      characters: [
+        character({ id: 10, name: "Ada", portrait_status: "COMPLETED", portrait_available: true }),
+        character({ id: 11, name: "Charles", portrait_status: "RUNNING" })
+      ]
+    })
+  );
+  expect(await screen.findByText("Generating portraits...")).toBeVisible();
+  fetchMock
+    .mockResolvedValueOnce(
+      jsonResponse({
+        project: projectDetail({
+          current_step: "PORTRAITS",
+          pipeline_progress: "CHARACTERS_GENERATED",
+          step_state: "RUNNING",
+          art_style: "Soft watercolor",
+          characters: [
+            character({ id: 10, name: "Ada", portrait_status: "COMPLETED", portrait_available: true }),
+            character({ id: 11, name: "Charles", portrait_status: "RUNNING" })
+          ]
+        })
+      })
+    )
+    .mockResolvedValueOnce(
+      jsonResponse({
+        project: projectDetail({
+          current_step: "PORTRAITS",
+          pipeline_progress: "CHARACTERS_GENERATED",
+          step_state: "RUNNING",
+          art_style: "Soft watercolor",
+          characters: [
+            character({ id: 10, name: "Ada", portrait_status: "COMPLETED", portrait_available: true }),
+            character({ id: 11, name: "Charles", portrait_status: "RUNNING" })
+          ]
+        })
+      })
+    );
+
+  await delay(PROJECT_POLL_INTERVAL_MS + 150);
+  await delay(PROJECT_POLL_INTERVAL_MS + 150);
+
+  expect(projectDetailGetCalls(fetchMock)).toHaveLength(3);
+  expect(runStepPostCalls(fetchMock)).toHaveLength(0);
+});
+
+test("stops polling after project state becomes non-RUNNING", async () => {
+  const fetchMock = renderSelectedProject(
+    projectDetail({
+      step_state: "RUNNING"
+    })
+  );
+  await screen.findByText("Generating style...");
+  fetchMock.mockResolvedValueOnce(
+    jsonResponse({
+      project: projectDetail({
+        pipeline_progress: "STYLE_SET",
+        current_step: "CHARACTERS",
+        step_state: "IDLE",
+        art_style: "Soft watercolor"
+      })
+    })
+  );
+
+  await delay(PROJECT_POLL_INTERVAL_MS + 150);
+  expect(await screen.findByRole("button", { name: "Generate characters" })).toBeVisible();
+  const getCountAfterStop = projectDetailGetCalls(fetchMock).length;
+
+  await delay(PROJECT_POLL_INTERVAL_MS + 150);
+  expect(projectDetailGetCalls(fetchMock)).toHaveLength(getCountAfterStop);
+});
+
+test("refresh resume while RUNNING begins GET-only polling", async () => {
+  window.history.replaceState(null, "", "/?project=42");
+  const fetchMock = installFetchMock();
+  const runningProject = projectDetail({ step_state: "RUNNING" });
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse({ user }))
+    .mockResolvedValueOnce(jsonResponse({ projects: [projectListItem(runningProject)] }))
+    .mockResolvedValueOnce(jsonResponse({ project: runningProject }))
+    .mockResolvedValueOnce(jsonResponse({ project: runningProject }));
+
+  render(<App />);
+
+  expect(await screen.findByText("Generating style...")).toBeVisible();
+  await delay(PROJECT_POLL_INTERVAL_MS + 150);
+
+  expect(projectDetailGetCalls(fetchMock)).toHaveLength(2);
+  expect(runStepPostCalls(fetchMock)).toHaveLength(0);
+});
+
+test("shows FAILED error and retries the same current step", async () => {
+  const fetchMock = renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "PORTRAITS_GENERATED",
+      current_step: "CHAPTERS",
+      step_state: "FAILED",
+      last_error: "Chapter generation failed"
+    })
+  );
+  expect(await screen.findByText("Chapter generation failed")).toBeVisible();
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse({ project_id: 42, step: "CHAPTERS", status: "accepted" }, 202))
+    .mockResolvedValueOnce(
+      jsonResponse({
+        project: projectDetail({
+          pipeline_progress: "PORTRAITS_GENERATED",
+          current_step: "CHAPTERS",
+          step_state: "RUNNING"
+        })
+      })
+    );
+
+  fireEvent.click(screen.getByRole("button", { name: "Retry chapter" }));
+
+  await screen.findByText("Generating chapter...");
+  const posts = runStepPostCalls(fetchMock, "CHAPTERS");
+  expect(posts).toHaveLength(1);
+  expect(posts[0][1]?.body).toBeUndefined();
+});
+
+test("shows STRANDED recovery and does not post until clicked", async () => {
+  const fetchMock = renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "CHARACTERS_GENERATED",
+      current_step: "PORTRAITS",
+      step_state: "STRANDED",
+      characters: [character({ id: 10, name: "Ada" })]
+    })
+  );
+
+  expect(await screen.findByRole("button", { name: "Recover portraits" })).toBeVisible();
+  expect(screen.getByText(/previous generation was interrupted/i)).toBeVisible();
+  expect(runStepPostCalls(fetchMock)).toHaveLength(0);
+
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse({ project_id: 42, step: "PORTRAITS", status: "accepted" }, 202))
+    .mockResolvedValueOnce(
+      jsonResponse({
+        project: projectDetail({
+          pipeline_progress: "CHARACTERS_GENERATED",
+          current_step: "PORTRAITS",
+          step_state: "RUNNING",
+          characters: [character({ id: 10, name: "Ada", portrait_status: "RUNNING" })]
+        })
+      })
+    );
+
+  fireEvent.click(screen.getByRole("button", { name: "Recover portraits" }));
+  expect(await screen.findByText("Generating portraits...")).toBeVisible();
+  expect(runStepPostCalls(fetchMock, "PORTRAITS")).toHaveLength(1);
+});
+
+test("keeps completed stages visible without rerun actions", async () => {
+  renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "PORTRAITS_GENERATED",
+      current_step: "CHAPTERS",
+      art_style: "Soft watercolor",
+      characters: [
+        character({ id: 10, name: "Ada", portrait_status: "COMPLETED", portrait_available: true })
+      ]
+    })
+  );
+
+  expect(await screen.findByText("Soft watercolor")).toBeVisible();
+  expect(within(screen.getByRole("region", { name: "Characters" })).getByText("Ada")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Generate chapter" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Generate style" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Generate characters" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Generate portraits" })).not.toBeInTheDocument();
+});
+
+test("sends STYLE guidance and sends null for blank STYLE guidance", async () => {
+  const fetchMock = renderSelectedProject(baseProjectDetail);
+  await screen.findByRole("button", { name: "Generate style" });
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse({ project_id: 42, step: "STYLE", status: "accepted" }, 202))
+    .mockResolvedValueOnce(jsonResponse({ project: projectDetail({ step_state: "RUNNING" }) }));
+
+  fireEvent.change(screen.getByLabelText("Style guidance (optional)"), {
+    target: { value: "Warm watercolor storybook" }
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Generate style" }));
+
+  await screen.findByText("Generating style...");
+  expect(JSON.parse(String(runStepPostCalls(fetchMock, "STYLE")[0][1]?.body))).toEqual({
+    style: "Warm watercolor storybook"
+  });
+
+  cleanup();
+  window.history.replaceState(null, "", "/");
+  const blankFetchMock = renderSelectedProject(baseProjectDetail);
+  await screen.findByRole("button", { name: "Generate style" });
+  blankFetchMock
+    .mockResolvedValueOnce(jsonResponse({ project_id: 42, step: "STYLE", status: "accepted" }, 202))
+    .mockResolvedValueOnce(jsonResponse({ project: projectDetail({ step_state: "RUNNING" }) }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Generate style" }));
+
+  await screen.findByText("Generating style...");
+  expect(JSON.parse(String(runStepPostCalls(blankFetchMock, "STYLE")[0][1]?.body))).toEqual({
+    style: null
+  });
+});
+
+test("renders characters with name and image prompt", async () => {
+  renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "CHARACTERS_GENERATED",
+      current_step: "PORTRAITS",
+      characters: [character({ id: 10, name: "Ada", image_prompt: "Ada in a green scarf" })]
+    })
+  );
+
+  const charactersSection = await screen.findByRole("region", { name: "Characters" });
+  expect(within(charactersSection).getByText("Ada")).toBeVisible();
+  expect(within(charactersSection).getByText("Ada in a green scarf")).toBeVisible();
+});
+
+test("renders portrait image, status, and error from public fields", async () => {
+  renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "CHARACTERS_GENERATED",
+      current_step: "PORTRAITS",
+      step_state: "FAILED",
+      characters: [
+        character({ id: 10, name: "Ada", portrait_status: "COMPLETED", portrait_available: true }),
+        character({
+          id: 11,
+          name: "Charles",
+          portrait_status: "FAILED",
+          portrait_error: "Portrait failed"
+        })
+      ]
+    })
+  );
+
+  const portrait = (await screen.findByRole("img", { name: "Ada portrait" })) as HTMLImageElement;
+  expect(portrait.getAttribute("src")).toBe("/api/projects/42/characters/10/portrait");
+  const portraitsSection = screen.getByRole("region", { name: "Portraits" });
+  expect(within(portraitsSection).getByText("Failed")).toBeVisible();
+  expect(within(portraitsSection).getByText("Portrait failed")).toBeVisible();
+});
+
+test("renders chapter output", async () => {
+  renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "CHAPTERS_GENERATED",
+      current_step: "ILLUSTRATIONS",
+      chapter_name: "Riverbank Morning",
+      chapter_prompt: "Mole and Rat beside the winter river"
+    })
+  );
+
+  expect(await screen.findByText("Riverbank Morning")).toBeVisible();
+  expect(screen.getByText("Mole and Rat beside the winter river")).toBeVisible();
+});
+
+test("renders the final illustration endpoint when available", async () => {
+  renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "DONE",
+      current_step: null,
+      chapter_name: "Riverbank Morning",
+      illustration_available: true
+    })
+  );
+
+  const illustration = (await screen.findByRole("img", {
+    name: "Chapter illustration for Riverbank Morning"
+  })) as HTMLImageElement;
+  expect(illustration.getAttribute("src")).toBe("/api/projects/42/illustration");
+});
+
+test("renders DONE as completion with no pipeline action", async () => {
+  renderSelectedProject(
+    projectDetail({
+      pipeline_progress: "DONE",
+      current_step: null,
+      illustration_available: true
+    })
+  );
+
+  expect(await screen.findByText("Pipeline complete")).toBeVisible();
+  expect(screen.getByText("All five illustration steps are complete.")).toBeVisible();
+  const stepList = screen.getByRole("list", { name: "Pipeline steps" });
+  expect(within(stepList).getAllByRole("listitem")).toHaveLength(5);
+  expect(pipelineActionButtons()).toHaveLength(0);
 });
 
 function installAuthenticatedEmptySession() {
@@ -255,6 +614,78 @@ function installFetchMock() {
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+function renderSelectedProject(detail: ProjectDetail) {
+  window.history.replaceState(null, "", `/?project=${detail.id}`);
+  const fetchMock = installFetchMock();
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse({ user }))
+    .mockResolvedValueOnce(jsonResponse({ projects: [projectListItem(detail)] }))
+    .mockResolvedValueOnce(jsonResponse({ project: detail }));
+  render(<App />);
+  return fetchMock;
+}
+
+function projectDetail(overrides: Partial<ProjectDetail> = {}): ProjectDetail {
+  return {
+    ...baseProjectDetail,
+    ...overrides
+  };
+}
+
+function projectListItem(detail: ProjectDetail): ProjectListItem {
+  return {
+    id: detail.id,
+    title: detail.title,
+    pipeline_progress: detail.pipeline_progress,
+    current_step: detail.current_step,
+    step_state: detail.step_state,
+    created_at: detail.created_at,
+    updated_at: detail.updated_at
+  };
+}
+
+function character(overrides: Partial<ProjectDetail["characters"][number]> = {}) {
+  return {
+    id: 10,
+    position: 0,
+    name: "Ada",
+    image_prompt: "Ada in a green scarf",
+    portrait_status: "PENDING" as const,
+    portrait_available: false,
+    portrait_error: null,
+    ...overrides
+  };
+}
+
+function pipelineActionButtons() {
+  return screen
+    .queryAllByRole("button")
+    .filter((button) => /^(Generate|Retry|Recover) /.test(button.textContent ?? ""));
+}
+
+function runStepPostCalls(fetchMock: FetchMock, step?: string) {
+  return fetchMock.mock.calls.filter(([url, init]) => {
+    const method = init?.method ?? "GET";
+    const requestUrl = String(url);
+    return (
+      method === "POST" &&
+      requestUrl.includes("/steps/") &&
+      requestUrl.endsWith(step ? `/steps/${step}/run` : "/run")
+    );
+  });
+}
+
+function projectDetailGetCalls(fetchMock: FetchMock) {
+  return fetchMock.mock.calls.filter(([url, init]) => {
+    const method = init?.method ?? "GET";
+    return method === "GET" && String(url) === "/api/projects/42";
+  });
+}
+
+function delay(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
